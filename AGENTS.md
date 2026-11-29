@@ -61,11 +61,12 @@ through an approval-gated CI/CD pipeline.
 ## Layout at a glance
 
 ```
-bootstrap/hub/   Done (Day 1): state bucket + hp-team role. Applied by @Sair117 only.
-docs/            Plan, open questions, conventions, ADRs
-sensor/          Day 2: Cowrie image, hardened config, persona templates (see sensor/README.md)
+bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC + CI roles. Applied by @Sair117 only.
+bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
+docs/                      Plan, open questions, conventions, ADRs
+sensor/                    Day 2: Cowrie image, hardened config, persona templates (see sensor/README.md)
 ```
 
-More folders (`infra/`, `services/`, `sensor/`, `deploy/`, `scripts/`,
+More folders (`infra/`, `services/`, `deploy/`, `scripts/`,
 `.github/workflows/`) arrive as the schedule reaches them. See
 [conventions](docs/conventions.md#repository-layout).
