@@ -33,8 +33,8 @@ explain, and do attack patterns differ between geographic regions?
 | Account | Owner | Hosts | Region |
 |---|---|---|---|
 | A: hub | Member 3 (@Sair117) | Terraform state, OIDC roles, raw/enriched S3, SQS, Lambdas, Step Functions, DynamoDB, SNS, ECR, k3s (FastAPI + Grafana), CloudTrail | us-east-1 |
-| B: spoke | TBD (see [open questions](open-questions.md)) | 2 sensors | us-east-1, eu-west-1 |
-| C: spoke | TBD | 1 sensor | ap-south-1 |
+| B: spoke | Member 1 (@mr-kraken2411) | 2 sensors | us-east-1, eu-west-1 |
+| C: spoke | Member 2 (@ArhamKhalid1) | 1 sensor | ap-south-1 |
 
 - **Data flows one way only:** logs go from the sensors into the hub. The hub
   never connects to a sensor.
@@ -274,5 +274,5 @@ only launch free-tier-eligible instance types.
 
 | Date | Done |
 |---|---|
-| 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. GitHub: `protect-main` ruleset (PR + 1 approval, squash only, linear history), secret scanning with push protection, Dependabot alerts. Data contract drafted for the Day 1 meeting. |
+| 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. GitHub: `protect-main` ruleset (PR + 1 approval, squash only, linear history), secret scanning with push protection, Dependabot alerts. Data contract drafted for the Day 1 meeting. Q1 decided (B: Member 1, C: Member 2), and Member 1's data contract points are settled. |
 | Day 2 (M1; done early, on 2026-11-29) | Cowrie sensor image: `cowrie/cowrie:3.1.8` pinned by digest, hardened `cowrie.cfg` (10 MB download/SFTP/SCP cap, `ttylog_min_free`, nc blocked, wget/curl 3 per 60 s per host, AES-CTR/SHA-2 only, Telnet and forward relays off), persona and `userdb.txt` templates with fake values only. Tested locally: login, event types, proof test 5 (banner matches `ssh -V`). Fluent Bit image is a separate PR. |

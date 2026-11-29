@@ -48,7 +48,7 @@ FastAPI ◄─ hp-sessions / hp-attackers / hp-unmatched / hp-events ─► Graf
 - **`session_id` = `<sensor>-<cowrie session>`**, for example
   `euw1-3f9a1c2b7d4e`. Cowrie's own 12-hex-character ID is only unique within
   one sensor, and adding the sensor ID makes it unique across the system. It's
-  also a valid Step Functions execution name. **🟡 DECIDE**
+  also a valid Step Functions execution name.
 - **Countries** are ISO 3166-1 alpha-2 codes (`NL`, `CN`). **Scores** are
   integers from 0 to 100.
 - **Order is never guaranteed, and anything can arrive twice.** Every write
@@ -83,9 +83,9 @@ Cowrie's output on the sensor; it wraps each line as a string:
 {"log": "{\"eventid\":\"cowrie.command.input\",\"input\":\"uname -a\",\"session\":\"3f9a1c2b7d4e\",\"src_ip\":\"203.0.113.45\",\"sensor\":\"euw1\",\"timestamp\":\"2026-12-01T08:15:11.004211Z\",\"message\":\"CMD: uname -a\"}"}
 ```
 
-**🟡 DECIDE:** the wrapper is the proposal. It keeps the sensor from parsing
-attacker-controlled JSON, and the parser then reads `log` and parses it inside
-a try/except, one line at a time.
+**Decided:** the sensor ships this wrapper and never parses attacker-controlled
+JSON. The parser reads `log` and parses it inside a try/except, one line at a
+time.
 
 **Cowrie events the parser handles:**
 
@@ -131,7 +131,6 @@ itself, so it also sees events that arrived late.
 
 **Stale sessions:** a sweeper (Member 1) closes any session that has had no new
 event for **30 minutes** (`status: "swept"`) and runs the same gate.
-**🟡 DECIDE** the timeout.
 
 ## 5. DynamoDB tables (created by Member 2; on-demand capacity)
 
@@ -442,15 +441,29 @@ return `next_cursor`. Every response is cached for 60 s.
 
 Each item shows the proposal and the owner. Tick it, or change it, in this PR.
 
-- [ ] **Raw line wrapper:** Fluent Bit ships `{"log": "<raw line>"}` without
+- [x] **Raw line wrapper:** Fluent Bit ships `{"log": "<raw line>"}` without
   parsing on the sensor. *(M1)*
-- [ ] **Session IDs:** `session_id = <sensor>-<cowrie session>`. *(M1, M2)*
-- [ ] **Sensor identity:** taken from the S3 key; a mismatch inside the log
+  - Why: the sensor never parses attacker-controlled JSON; the parser does it
+    line by line inside a try/except. This is also what Fluent Bit's `tail`
+    input produces by default: each line goes into a `log` key.
+- [x] **Session IDs:** `session_id = <sensor>-<cowrie session>`. *(M1, M2)*
+  **M1 agrees; needs M2's approval on this PR.**
+  - Why: Cowrie's 12-hex ID is only unique per sensor; adding the region code
+    makes it unique system-wide, and it stays a valid Step Functions execution
+    name (letters, digits, `-`, max 80 characters).
+- [x] **Sensor identity:** taken from the S3 key; a mismatch inside the log
   sets `verified: false`. *(M1)*
+  - Why: the key prefix is enforced by IAM, the log content isn't.
 - [ ] **Truncation:** fields 2,048 characters, evidence 256, alert samples 200.
   *(all)*
-- [ ] **Timeouts and retention:** stale-session timeout 30 min; events TTL 30
-  days; reputation cache 7 days. *(M1, M2)*
+- [x] **Stale-session timeout:** 30 min. *(M1)*
+  - Why: Fluent Bit uploads about every minute and the workflow waits
+    60–90 s, so 30 min of silence means the session is really gone (for
+    example a sensor restart), not just slow. For comparison, Cowrie v3.1.5's
+    `cowrie.cfg.dist` sets `[honeypot] idle_timeout = 180` (seconds: "when
+    logged in sessions are terminated for being idle"), so a live session
+    can't sit silent anywhere near 30 min.
+- [ ] **Retention:** events TTL 30 days; reputation cache 7 days. *(M2)*
 - [ ] **Thresholds:** alert and blocklist at `attacker_score >= 70`; blocks
   last 7 days; at most 1 alert per IP per 24 h. *(M2, M3)*
 - [ ] **Technique severity weights** within the 25-point techniques budget.
