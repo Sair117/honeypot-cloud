@@ -15,13 +15,14 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q1. Which spoke account is whose?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @ArhamKhalid1, @mr-kraken2411
 - **Context:** account B hosts **2 sensors** (us-east-1, eu-west-1); account C
   hosts **1 sensor** (ap-south-1). B's owner pays about $5 more from their credits.
   Member 1 (sensors) deploys into both through CI, so ownership only decides
   whose credits pay for what.
-- **Answer:**
+- **Answer:** account B (2 sensors: us-east-1, eu-west-1) is @mr-kraken2411's;
+  account C (1 sensor: ap-south-1) is @ArhamKhalid1's. Agreed on 2026-11-29.
 
 ## Q2. Member 1's account ID
 
@@ -34,7 +35,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q3. Does `hp-team` work from the CLI, not just the console?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @ArhamKhalid1 (first), then @mr-kraken2411
 - **Context:** the role requires MFA (`aws:MultiFactorAuthPresent`). Console
   "Switch role" with MFA should work. We haven't verified that credentials from
@@ -45,6 +46,15 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   (SSO) sign-ins are now accepted too (PR #3). **Still needed:** which identity
   each of you uses (`aws sts get-caller-identity` → the `Arn`, with the
   account ID removed). CLI: not tested yet.
+
+  **Member 1, 2026-11-29:** console "Switch role" into `hp-team` works when
+  signed in as an **IAM user with MFA**. The earlier failure was fixed by
+  signing in as that IAM user with MFA on. CLI works too:
+  `aws sts get-caller-identity --profile hp-hub` shows
+  `assumed-role/hp-team/...`.
+
+  **Still missing:** Member 2's results. Console: Member 2 still to report.
+  CLI: Member 2 still to test.
 
 ## Q4. Teammate account setup done?
 
