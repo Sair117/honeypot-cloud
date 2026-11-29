@@ -1,0 +1,49 @@
+# LOCAL TEST ONLY. Production sensors are started by the Day 3 Terraform
+# module with the same hardening flags; this file just lets us test them on
+# a laptop. See README.md.
+#
+# Before the first run (PowerShell, from sensor/):
+#   Copy-Item persona\persona.env.example persona\persona.env
+#   Copy-Item cowrie\userdb.txt.example cowrie\userdb.txt
+
+name: hp-sensor-local
+
+services:
+  cowrie:
+    build:
+      context: ./cowrie
+    platform: linux/amd64          # sensors are t3.micro (x86)
+    image: hp-cowrie:local
+    env_file:
+      - path: ./persona/persona.env
+        required: true
+    environment:
+      # Region code; the data contract checks it against the S3 key.
+      COWRIE_HONEYPOT_SENSOR_NAME: ${SENSOR_CODE:-use1}
+    ports:
+      # Laptop only: never bind this to 0.0.0.0.
+      - "127.0.0.1:2222:2222"
+    # Hardening (plan.md, Security controls: Container and host).
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    mem_limit: 384m
+    pids_limit: 128
+    volumes:
+      # Writable: only Cowrie's var/ paths.
+      - cowrie-log:/cowrie/cowrie-git/var/log/cowrie   # cowrie.json (Fluent Bit reads this)
+      - cowrie-lib:/cowrie/cowrie-git/var/lib/cowrie   # downloads, tty logs, host keys
+      # The login rules, read-only. Refuse to start if the file is missing:
+      # without it Cowrie falls back to accepting almost any password.
+      - type: bind
+        source: ./cowrie/userdb.txt
+        target: /cowrie/cowrie-git/etc/userdb.txt
+        read_only: true
+        bind:
+          create_host_path: false
+      # The Docker socket is never mounted.
+
+volumes:
+  cowrie-log:
+  cowrie-lib:

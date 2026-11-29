@@ -1,0 +1,24 @@
+# Format example for Cowrie's userdb.txt. FAKE PAIRS ONLY.
+#
+# The real userdb.txt (the logins the honeypot accepts) is a deploy-time
+# secret. It is gitignored: never commit it.
+#
+# Why a custom file at all: without etc/userdb.txt, Cowrie falls back to its
+# bundled example, which accepts almost any password, so "successful login"
+# would mean nothing (plan.md, Key decisions).
+#
+# Format: <username>:x:<password>, one rule per line.
+#   - The middle field is unused; write x.
+#   - * matches any username or any password.
+#   - /regex/ or /regex/i is a regular expression.
+#   - A password starting with ! REFUSES that login instead of allowing it.
+#   - A login is allowed only if a rule allows it; with no matching rule it
+#     fails.
+#
+# Refuse any password containing "honeypot", for any user, so a scanner
+# probing with "honeypot" never gets a shell.
+*:x:!/honeypot/i
+
+# Fake pairs, for the local test only.
+root:x:example-password-1
+admin:x:example-password-2

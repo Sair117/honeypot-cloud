@@ -46,6 +46,11 @@ override.tf.json
 kubeconfig
 *.kubeconfig
 
+# Sensor secrets: the real login rules and persona values. Only the
+# *.example files are committed.
+sensor/cowrie/userdb.txt
+sensor/persona/persona.env
+
 # ---------------------------------------------------------------
 # Python (Lambdas, FastAPI)
 # ---------------------------------------------------------------
