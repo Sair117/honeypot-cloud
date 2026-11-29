@@ -44,6 +44,32 @@ services:
           create_host_path: false
       # The Docker socket is never mounted.
 
+  fluent-bit:
+    build:
+      context: ./fluent-bit
+    platform: linux/amd64
+    image: hp-fluent-bit:local
+    # Local config: same tail input, stdout instead of S3. No AWS access.
+    command: ["-c", "/fluent-bit/etc/fluent-bit.local.yaml"]
+    depends_on: [cowrie]
+    # On Day 3 this runs with host networking (see fluent-bit.yaml);
+    # locally it doesn't need any network at all.
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 64
+    volumes:
+      # Cowrie's log, READ-ONLY: Fluent Bit can never change what it ships.
+      - cowrie-log:/var/log/cowrie:ro
+      # Offsets DB and buffers, so a restart loses nothing.
+      - fluent-bit-state:/fluent-bit/state
+      # Proof test 3 only: made-up test lines, never attacker data.
+      - ./.local-test:/fluent-bit/test:ro
+
 volumes:
   cowrie-log:
   cowrie-lib:
+  fluent-bit-state:
