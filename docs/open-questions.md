@@ -40,7 +40,11 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   "Switch role" with MFA should work. We haven't verified that credentials from
   `aws login` carry the MFA flag. Test both and report the exact error, if any.
   Steps are in [`bootstrap/hub/README.md`](../bootstrap/hub/README.md#teammates-getting-into-the-hub).
-- **Answer:** console: · CLI:
+- **Answer:** console: Member 1's first try failed with "Invalid information
+  in one or more fields", still failing after turning MFA on. Identity Center
+  (SSO) sign-ins are now accepted too (PR #3). **Still needed:** which identity
+  each of you uses (`aws sts get-caller-identity` → the `Arn`, with the
+  account ID removed). CLI: not tested yet.
 
 ## Q4. Teammate account setup done?
 
