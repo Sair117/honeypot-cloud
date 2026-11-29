@@ -101,6 +101,11 @@ That way two stacks can never share a key by accident.
   to the wrong account.
 - Put `lifecycle { prevent_destroy = true }` on anything holding data we can't
   recreate (state, raw logs).
+- **Terraform never reads secret values.** Refer to `/hp/...` parameters by
+  name or ARN only (in IAM policies, or as Lambda environment variables
+  holding the *name*), never through `data "aws_ssm_parameter"`. Lambdas fetch
+  the value at runtime. CI's plan role is denied reading them
+  ([ADR-0002](adr/0002-ci-identity-oidc-and-gated-deploy-role.md)).
 - **Checkov:** every skip needs a written reason, on the line itself:
   `#checkov:skip=CKV_AWS_144:State is tiny and versioned; cross-region replication isn't worth the cost`
 

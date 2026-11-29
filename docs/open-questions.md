@@ -25,11 +25,12 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q2. Member 1's account ID
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @mr-kraken2411
 - **Context:** needed so the `hp-team` role trusts that account (a one-line
   change in `bootstrap/hub`). **Send it privately, don't write it here.**
-- **Answer:**
+- **Answer:** sent privately on 2026-11-29. It's added to `hp-team`'s trust
+  in the next `bootstrap/hub` apply (PR #2).
 
 ## Q3. Does `hp-team` work from the CLI, not just the console?
 
@@ -51,7 +52,8 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   - Terraform ≥ 1.15;
   - AWS CLI ≥ 2.32 with `aws login`;
   - GitHub invite accepted.
-- **Answer:**
+- **Answer:** GitHub invites: both accepted (2026-11-29). The rest still needs
+  confirming from each of you.
 
 ## Q5. Data contract
 
