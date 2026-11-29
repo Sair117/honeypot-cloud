@@ -63,6 +63,7 @@ through an approval-gated CI/CD pipeline.
 ```
 bootstrap/hub/   Done (Day 1): state bucket + hp-team role. Applied by @Sair117 only.
 docs/            Plan, open questions, conventions, ADRs
+sensor/          Day 2: Cowrie image, hardened config, persona templates (see sensor/README.md)
 ```
 
 More folders (`infra/`, `services/`, `sensor/`, `deploy/`, `scripts/`,
