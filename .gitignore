@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------
+# Terraform
+# ---------------------------------------------------------------
+# Providers and modules downloaded by `terraform init`. They are large
+# and can be rebuilt at any time, so they never belong in git.
+.terraform/
+
+# State files list every resource Terraform manages and can contain
+# secrets (passwords, private keys) in plain text. Ours live in the
+# remote S3 backend, never in git.
+*.tfstate
+*.tfstate.*
+
+# Saved plan files (`terraform plan -out=...`) can contain secrets too.
+*.tfplan
+tfplan
+
+# Terraform writes these when it crashes.
+crash.log
+crash.*.log
+
+# Override files are for one person's local experiments only.
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Variable files that hold secrets or private values (API keys, account
+# IDs) must be named *.secret.tfvars or *.secret.auto.tfvars.
+# Normal *.tfvars (region, instance size, ...) ARE committed.
+*.secret.tfvars
+*.secret.auto.tfvars
+
+# NOTE: .terraform.lock.hcl is deliberately NOT ignored. It pins the
+# exact provider versions and checksums, so everyone (and CI) runs
+# the same providers.
+
+# ---------------------------------------------------------------
+# Secrets and credentials: never commit these
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+*.kubeconfig
+
+# ---------------------------------------------------------------
+# Python (Lambdas, FastAPI)
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------
+# Build output (CI rebuilds these)
+# ---------------------------------------------------------------
+dist/
+build/
+*.zip
+
+# ---------------------------------------------------------------
+# Loose documents in the repo root (proposal PDFs etc.). The Claude
+# Docs proposal is the source of truth; add a PDF deliberately under
+# docs/ if we ever want one in git.
+# ---------------------------------------------------------------
+/*.pdf
+
+# ---------------------------------------------------------------
+# Editors and OS files
+# ---------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store

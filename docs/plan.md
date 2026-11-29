@@ -1,0 +1,277 @@
+# Project plan
+
+The public summary of our final proposal (v2). The full proposal, including the
+sensor persona details and the account IDs, is shared privately within the
+team. **This file must never contain those private values**
+(see [conventions](conventions.md#secrets-and-private-values)).
+
+**Day 1 was 2026-11-29.** The timeline is 10 working days.
+
+## What we're building
+
+A multi-region SSH honeypot on AWS that turns raw attack logs into scored,
+explainable threat intelligence, at low cost.
+
+**Research question:** can such a platform score attackers in a way we can
+explain, and do attack patterns differ between geographic regions?
+
+**Objectives:**
+1. Identical, hardened sensors in 3 regions, from one reusable Terraform module.
+2. No lost logs: a queue buffer, a dead-letter queue and a sensor heartbeat check.
+3. Each session automatically gets a location, IP reputation and MITRE ATT&CK
+   labels, plus the evidence for each label.
+4. Rule-based 0–100 scores for each session and each attacker.
+5. A Grafana dashboard, and an email alert when a high-risk attacker appears.
+6. A blocklist feed of high-risk IPs, with a reason and an expiry for each.
+7. Approval-gated CI/CD: build, test, security scan, deploy.
+8. A comparison of attack behaviour across regions, with the rules' coverage %.
+
+## Architecture
+
+### Accounts (hub and spoke)
+
+| Account | Owner | Hosts | Region |
+|---|---|---|---|
+| A: hub | Member 3 (@Sair117) | Terraform state, OIDC roles, raw/enriched S3, SQS, Lambdas, Step Functions, DynamoDB, SNS, ECR, k3s (FastAPI + Grafana), CloudTrail | us-east-1 |
+| B: spoke | TBD (see [open questions](open-questions.md)) | 2 sensors | us-east-1, eu-west-1 |
+| C: spoke | TBD | 1 sensor | ap-south-1 |
+
+- **Data flows one way only:** logs go from the sensors into the hub. The hub
+  never connects to a sensor.
+- **The hub runs nothing attackers can reach.** If a sensor is taken over, the
+  attacker can only write log files into that sensor's own S3 folder.
+
+### Access roles
+
+| Role | Lives in | Used by | Can do |
+|---|---|---|---|
+| `hp-team` | A | Teammates' IAM users in B and C (with MFA) | Read everything, run `terraform plan` |
+| `gha-plan` | A | GitHub Actions, for PRs from this repo | Read-only, plus reading state |
+| `gha-apply` | A | GitHub Actions, from `main` after `prod` approval | Deploy to the hub |
+| `hp-plan` | B, C | `gha-plan` only | Read-only, for `terraform plan` |
+| `hp-deploy` | B, C | `gha-apply` only | Deploy the sensors |
+| Sensor instance role | B, C | The sensor | Put logs in its own S3 folder and pull images from ECR, only from its own Elastic IP |
+| k3s node role | A | Cluster nodes | Read the project's DynamoDB tables |
+
+### How one attack session moves through the system (about 2 minutes)
+
+1. **Trap:** Cowrie accepts SSH on port 22 and writes each event as one JSON line.
+2. **Ship:** Fluent Bit uploads new lines about every minute to the hub's raw
+   bucket, under `raw/<region>/<date>/`. It skips lines too long to handle
+   instead of stopping.
+3. **Queue:** each new S3 object sends a message to SQS. After 3 failures it
+   moves to the DLQ, which raises an alarm.
+4. **Parse:** the parser Lambda handles each line separately and truncates
+   oversized fields. It writes one DynamoDB item per event (session ID +
+   timestamp), so arrival order doesn't matter and a repeated write does no
+   harm. It adds the GeoLite2 country for every session.
+5. **Gate:** when `cowrie.session.closed` arrives, the parser writes a session
+   summary. **Only sessions with a successful login or at least one command go on
+   to analysis.** All others are just counted.
+6. **Wait:** a Step Functions Standard workflow, named after the session ID so a
+   duplicate start is ignored, waits 60–90 s for late log files.
+7. **Enrich (in parallel):** AbuseIPDB reputation (cached for 7 days; the free
+   top-10k blacklist is checked first; "unknown" when the quota runs out) and
+   ATT&CK rule matching.
+8. **Score:** the session score, then the attacker score for that IP.
+9. **Save:** to DynamoDB for the API, and to the enriched S3 prefix for Athena.
+10. **Decide:** if the attacker score is ≥ 70, the IP goes on the blocklist with
+    a reason and a 7-day expiry, and the team gets at most one email per IP per
+    24 h.
+11. **Show:** FastAPI serves precomputed results to Grafana. A heartbeat alarm
+    fires if a sensor sends no logs for 15 minutes. A sweeper closes sessions
+    that never got a "closed" event.
+
+### Scoring
+
+**Session score (max 60):**
+
+| Factor | Points |
+|---|---|
+| Successful login | 15 |
+| ATT&CK techniques, weighted by severity | 25 |
+| Malware download (wget/curl or upload) | 20 |
+
+**Attacker score (max 100):**
+
+| Factor | Points |
+|---|---|
+| Worst session score from this IP in the last 7 days | 60 |
+| AbuseIPDB confidence × 0.3 ("unknown" = 0, and flagged) | 30 |
+| 5 per extra sensor the same IP attacked | 10 |
+
+Only the attacker score triggers alerts and the blocklist. The team's own IPs
+are always allowed. Blocklist entries come only from verified sessions: the
+event's sensor must match the S3 folder it was uploaded to.
+
+**ATT&CK tagging** uses a plain list of rules (a pattern plus a technique ID),
+not AI, because the attacker controls the input. Only the first 4 KB of each
+command is checked, and CI rejects ReDoS-prone patterns. Commands that no rule
+matches are normalized (IPs, URLs and file names become placeholders) and
+counted in an `UnmatchedCommands` table. That gives us the coverage %:
+matched commands ÷ all commands.
+
+## Team and ownership
+
+Each member owns one layer from start to finish, including its Terraform. Each
+PR is reviewed by someone from a different area.
+
+| Member | GitHub | Area |
+|---|---|---|
+| Member 1 | @mr-kraken2411 | Sensors and Ingestion (sensors in B and C, raw bucket, parser) |
+| Member 2 | @ArhamKhalid1 | Threat Intelligence (tables, enrichment, ATT&CK rules, scoring, workflow) |
+| Member 3 | @Sair117 | Platform and Response (repo, state, IAM, CI/CD, k3s, API, alerts, Grafana) |
+
+## Schedule
+
+| Milestone | Day | Means |
+|---|---|---|
+| **M1** | 1 | Foundations: repo, conventions, remote state, `hp-team`, data contract |
+| **M2** | 3 | CI available to the team; 3 sensors live and the Day-3 proof tests passed |
+| **M3** | 7 | The full flow works end to end (replay script → Grafana) |
+| **M4** | 10 | Report, demo, teardown |
+
+The sensors go live by Day 3, so real data piles up while the pipeline is built.
+**Nothing optional starts before M3.**
+
+### Member 1: Sensors and Ingestion
+
+| Day | Task |
+|---|---|
+| 2 | Cowrie and Fluent Bit images: pinned versions, hardened config, persona *templates* |
+| 3 | Sensor Terraform module: VPC, SG, Elastic IP, IMDS hop limit 1, standard credit mode, Docker hardening, firewall rules, host keys generated at boot |
+| 3 | Deploy the 3 sensors and pass the Day-3 proof tests |
+| 4 | Raw S3 bucket in the hub (cross-account policy, versioning, lifecycle), S3 → SQS + DLQ |
+| 4 | Log-replay script and synthetic-attack script (unblocks Member 2) |
+| 6 | Parser Lambda: lines handled separately, one item per event, safe to run twice, geo, the gate, the stale-session sweeper |
+| 9 | Glue table with partition projection, saved Athena queries |
+
+### Member 2: Threat Intelligence
+
+| Day | Task |
+|---|---|
+| 2 | DynamoDB tables: events, sessions, attackers, reputation cache, unmatched commands |
+| 4 | GeoLite2 module and Lambda layer (used by the parser) |
+| 5 | Reputation Lambda: blacklist first, 7-day cache, backoff, "unknown" when the quota runs out |
+| 5 | ATT&CK rules Lambda: saved evidence, 4 KB cap, unmatched counting, coverage % |
+| 6 | Scorer Lambda: session score and attacker score |
+| 7 | Step Functions workflow (wait → enrich → score → save → decide), blocklist from verified IPs only |
+| 8 | pytest unit tests on sample data, ReDoS check for every rule |
+
+### Member 3: Platform and Response
+
+| Day | Task |
+|---|---|
+| 1 | Repo and conventions, Terraform remote state, `hp-team` role |
+| 2 | OIDC roles (`gha-plan`, `gha-apply`), spoke roles (`hp-plan`, `hp-deploy`), PR checks |
+| 3 | Deploy pipeline (plan comment, approval-gated apply, images → Trivy → ECR), Parameter Store, CloudTrail, budgets and kill switches, push protection, GuardDuty |
+| 4 | k3s: 2× t4g.small, DHMC, NetworkPolicy, kubectl over SSM |
+| 6 | FastAPI (`/sessions`, `/sessions/{id}`, `/stats`, `/blocklist`, `/unmatched`): no table scans, 60 s cache, Helm chart |
+| 7 | SNS email alerts (fixed subject, defanged, ≤ 1 per IP per day), CloudWatch alarms, heartbeat check |
+| 9 | Grafana dashboards: world map, region comparison, top techniques, session detail, sensor health, unmatched commands |
+
+### Everyone
+
+- **Day 1:** agree the data contract (`docs/data-contract.md`).
+- **Day 7:** end-to-end test.
+- **Day 10:** report, demo, teardown.
+- **Documents:** the incident runbook and the risk-acceptance ADR.
+
+### After M3 (optional)
+
+- **Team:** Bedrock (Nova) session summaries (display only), malware hash
+  lookup (files never run), browser session replay.
+- **Member 3:** Argo CD, cosign + SBOM, a zero-downtime rollout test, nightly
+  drift detection, a DR drill, CloudFront + WAF from the blocklist, and
+  AI-suggested detection rules as PRs (with Member 2).
+
+## Key decisions (and why)
+
+| Decision | Why |
+|---|---|
+| GitHub Actions + OIDC, not CodePipeline | Free for public repos, and no long-lived AWS keys stored in GitHub |
+| k3s on 2× t4g.small, not EKS | EKS costs about $73/month for the control plane alone; the Free plan can't launch t3.medium |
+| Grafana (Infinity → FastAPI), no custom front end | Grafana covers the dashboards; a custom UI must justify itself |
+| Three accounts | Spreads the cost across everyone's credits and keeps attacker-facing machines out of the hub |
+| Custom Cowrie `userdb.txt` | The default accepts almost any password, so "successful login" would mean nothing |
+| Egress limited to 80/443, no VPC endpoints | Interface endpoints cost about $7.30/month each; the real relay risk is Cowrie's wget/curl/nc, which are rate-capped |
+| Analysis only for sessions with a login or command | Saves money and AbuseIPDB quota (1,000 lookups/day) |
+| Step Functions Standard, named after the session ID | Duplicate starts are ignored, and Wait states are free. Switch to Express if more than about 2,000 analysed sessions a day |
+| Email alerts only | SMS costs money and needs verified numbers on new accounts |
+| Glue table with partition projection | No crawler to run or pay for |
+
+## Security controls (owner, due day)
+
+- **Cowrie** (M1, Day 3): version ≥ 3.1.5 pinned by digest. Downloads capped at
+  10 MB; `ttylog_min_free` about 1 GB; nc can't connect; wget/curl at 3 per
+  60 s; `forward_redirect` and `forward_tunnel` off; Telnet off; SFTP/SCP
+  under the same caps.
+- **Container and host** (M1, Day 3): `--cap-drop ALL`, `no-new-privileges`,
+  `--read-only`, memory and pids limits. The Docker socket is never mounted.
+  Log rotation, a swap file, `dnf upgrade` at boot. `DOCKER-USER` firewall
+  blocks IMDS and private ranges, with per-destination and overall caps on
+  80/443. IMDS hop limit 1. Fluent Bit ≥ 4.2 with `skip_long_lines` and a
+  read-only log mount.
+- **Network** (M1 + M3, Days 3–4): sensor SG allows inbound 22 and outbound
+  80/443 only. k3s takes no inbound traffic from the internet; kubectl goes
+  over an SSM port-forward.
+- **Credentials** (M3, Days 2–3): SSM through DHMC, not
+  `AmazonSSMManagedInstanceCore`, so instance roles can't read Parameter Store.
+  Sensor credentials only work from the sensor's own Elastic IP. Separate plan
+  and deploy roles. OIDC `sub` pinned to this repo. Every action SHA-pinned; no
+  `pull_request_target`.
+- **Data path** (all, Day 7): lines parsed separately, writes safe to repeat,
+  the 4 KB regex cap, a ReDoS check in CI. Grafana shows attacker text in table
+  panels only. Alerts have a fixed subject, a truncated body and defanged
+  links. AI output is display-only.
+- **Cost** (all, Day 3): the analysis gate, reserved concurrency on the
+  parser. Budgets at $30/$60/$90 with credits excluded. A Budgets action stops
+  the instances at $40 (spokes) or $60 (hub). 7-day log retention.
+- **Cluster** (M3, Days 6–9): a NetworkPolicy lets only the API's pods reach
+  IMDS. Current Grafana and Infinity versions, anonymous access off, Infinity
+  allowed to call the API only.
+- **Detection** (M3, Days 3–7): GuardDuty trial (expected brute-force findings
+  suppressed), CloudTrail in each account. Alarms for DLQ depth, Lambda errors,
+  failed workflows and the sensor heartbeat.
+- **People** (all, Day 1): MFA for everyone, no root, no long-lived keys.
+  Never replay sessions or `cat` attacker files in a terminal.
+
+**Day-3 proof tests** (must all pass before go-live):
+1. From inside the Cowrie container: IMDS, private IPs and outbound port 22
+   are all unreachable.
+2. The sensor's credentials, used from a laptop, are denied.
+3. A 100 KB log line doesn't stop Fluent Bit.
+4. A 50 MB download is refused.
+5. `ssh -V` matches the SSH banner.
+
+**Persona:** each sensor poses as an ordinary Debian server on AWS. The repo
+holds **templates only**. The real values and canary tokens are GitHub
+Environment secrets, injected at deploy time. Never plant real AWS keys as bait.
+
+## Cost guardrails
+
+The target is about $35–40 in total (hub ≈ $20–25, B ≈ $9–10, C ≈ $5), out of
+roughly $357 in team credits.
+
+**Never use:** NAT Gateway, EKS, ALB, interface VPC endpoints, Secrets Manager,
+customer-managed KMS keys, SMS, or the AWS Paid plan. Free-plan accounts can
+only launch free-tier-eligible instance types.
+
+## Done means
+
+1. The Day-3 proof tests pass.
+2. The replay script and a real SSH attack (from a phone hotspot) both reach
+   Grafana within 2 minutes.
+3. A PR with a deliberate Checkov failure, and an image with a HIGH CVE, are
+   both blocked.
+4. A merge waits for approval, then applies.
+5. A test alert arrives, and only once per IP per 24 h.
+6. `/blocklist` returns a reason and an expiry for each IP, and never a team IP.
+7. Stopping Fluent Bit on a sensor raises the heartbeat alarm within 15 minutes.
+8. After teardown, nothing billable is left in any account.
+
+## Status
+
+| Date | Done |
+|---|---|
+| 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. |

@@ -1,0 +1,207 @@
+# Team conventions
+
+These rules apply to everyone working in this repo. If a rule gets in your way,
+open a PR that changes this file. Don't quietly break it.
+
+## The five golden rules
+
+1. **Every change goes through a pull request.** Nobody pushes to `main`.
+2. **If Terraform manages it, only Terraform changes it.** Don't fix things in
+   the console: that creates drift, and the next `apply` will undo your fix.
+3. **No secrets or private values in git.** The repo is public. See
+   [Secrets and private values](#secrets-and-private-values).
+4. **Attacker data is hostile.** Never run it, render it or `cat` it. See
+   [Handling attacker data](#handling-attacker-data).
+5. **Write down decisions that matter.** Anything hard to reverse, anything that
+   costs money, or anything someone will ask "why not X?" about gets an ADR in
+   `docs/adr/` ([ADR-0001](adr/0001-record-architecture-decisions.md)).
+
+## Repository layout
+
+```
+bootstrap/            Applied ONCE, by a human admin, from a laptop
+  hub/                  Account A: state bucket, hp-team role, (Day 2) OIDC + CI roles
+  member-account/       Accounts B, C: hp-plan and hp-deploy roles (Day 2)
+infra/                Applied by CI only, after a merge to main
+  modules/              Reusable building blocks (sensor, k3s-cluster, ...)
+  live/                 One folder per deployed stack (hub/..., spoke-b/..., spoke-c/...)
+services/             Python code: one folder per Lambda, plus api/ (FastAPI)
+sensor/               Cowrie and Fluent Bit images and config templates
+deploy/               Helm charts and Kubernetes manifests for k3s
+scripts/              Replay and synthetic-attack scripts
+docs/                 adr/, runbooks/, data-contract.md, this file
+.github/workflows/    CI/CD pipelines
+```
+
+**`bootstrap/` vs `infra/`:** `bootstrap/` holds the things CI needs before it
+can run (the state bucket, and the roles CI itself logs in with). Everything else
+lives in `infra/`, and only CI applies it.
+
+## Git workflow
+
+**Branches:** `<type>/<short-description>`, for example `feat/parser-lambda`,
+`fix/fluentbit-long-lines`, `docs/data-contract`.
+Types: `feat`, `fix`, `docs`, `infra`, `test`, `chore`.
+
+**Commits:** [Conventional Commits](https://www.conventionalcommits.org/):
+`<type>(<area>): <what changed>`, in the imperative mood.
+
+```
+feat(parser): write one DynamoDB item per Cowrie event
+fix(sensor): drop container traffic to the metadata service
+```
+
+**Pull requests:**
+- Keep each PR small: one feature or fix, ideally under 400 changed lines.
+- In the description, say what changed, why, and how you tested it. For
+  Terraform, paste the important part of the plan (CI posts it from Day 3).
+- **Reviewer:** one approval, from someone who owns a *different* area than you.
+- **Merge:** squash merge only, and only once CI is green.
+- Delete the branch after merging.
+
+**`main` is protected by a ruleset:** pull request required, 1 approval, stale
+approvals dismissed when new commits arrive, all conversations resolved, linear
+history, no force pushes, no deletion. Required status checks are added once
+CI exists (Day 2–3).
+
+## Terraform
+
+**Versions:** Terraform `>= 1.15`, AWS provider `~> 6.0`. Commit
+`.terraform.lock.hcl` so everyone, and CI, uses the same provider build.
+
+**State:** every stack keeps its state in the hub's state bucket, with native S3
+locking (`use_lockfile = true`). The state **key is the stack's path in the
+repo**:
+
+| Stack folder | State key |
+|---|---|
+| `bootstrap/hub/` | `bootstrap/hub/terraform.tfstate` |
+| `infra/live/hub/pipeline/` | `infra/live/hub/pipeline/terraform.tfstate` |
+| `infra/live/spoke-b/sensors/` | `infra/live/spoke-b/sensors/terraform.tfstate` |
+
+That way two stacks can never share a key by accident.
+
+**Files in each stack or module:**
+
+| File | Holds |
+|---|---|
+| `versions.tf` | `terraform {}` block, required providers |
+| `providers.tf` | `provider` blocks, `default_tags` |
+| `backend.tf` | `backend "s3"` block (stacks only, not modules) |
+| `variables.tf` / `outputs.tf` | Inputs and outputs, each with a `description` |
+| `<topic>.tf` | Resources, grouped by topic (`state_bucket.tf`, `iam.tf`, ...) |
+
+**Style:**
+- Run `terraform fmt -recursive` before you commit. CI fails unformatted code.
+- Identifiers are `snake_case`. Name the resource `this` when a module has only
+  one of that type.
+- Build IAM policies with `data "aws_iam_policy_document"`, not inline JSON
+  strings. Terraform then checks the structure.
+- Every provider sets `allowed_account_ids`, so a stack can never be applied
+  to the wrong account.
+- Put `lifecycle { prevent_destroy = true }` on anything holding data we can't
+  recreate (state, raw logs).
+- **Checkov:** every skip needs a written reason, on the line itself:
+  `#checkov:skip=CKV_AWS_144:State is tiny and versioned; cross-region replication isn't worth the cost`
+
+## Names and tags
+
+**Resource names:** `hp-<component>[-<qualifier>]`, lowercase, hyphens.
+
+| Kind | Example |
+|---|---|
+| Lambda | `hp-parser`, `hp-reputation`, `hp-attack-rules`, `hp-scorer` |
+| DynamoDB table | `hp-events`, `hp-sessions`, `hp-attackers` |
+| S3 bucket | `bucket_prefix = "hp-raw-logs-"` (AWS adds a unique suffix) |
+| EC2 `Name` tag | `hp-sensor-euw1`, `hp-k3s-server` |
+| IAM role | The names in proposal §9: `hp-team`, `hp-plan`, `hp-deploy`, `gha-plan`, `gha-apply` |
+| Parameter Store | `/hp/<component>/<name>`, e.g. `/hp/reputation/abuseipdb-key` |
+
+**Region codes** are used in names, S3 prefixes and the `sensor` field of every
+event:
+
+| Region | Code | Account |
+|---|---|---|
+| us-east-1 | `use1` | A (hub), B (sensor) |
+| eu-west-1 | `euw1` | B (sensor) |
+| ap-south-1 | `aps1` | C (sensor) |
+
+**Tags:** every provider sets these through `default_tags`, so no resource is
+missing them:
+
+| Tag | Value |
+|---|---|
+| `Project` | `honeypot` |
+| `Stack` | The stack's folder, e.g. `bootstrap/hub` |
+| `Owner` | GitHub handle of the area owner |
+| `ManagedBy` | `terraform` |
+
+`Project` and `Stack` are activated as cost allocation tags, so Cost Explorer
+shows what each part of the system costs.
+
+## Secrets and private values
+
+**Never commit:**
+- API keys (AbuseIPDB, MaxMind), tokens, passwords, private keys, kubeconfigs
+- Terraform state or saved plans
+- Sensor persona values (hostname, banner, users) and canary tokens. A public
+  persona lets attackers fingerprint the honeypot.
+- AWS account IDs. AWS doesn't treat them as secret, but in a public
+  honeypot repo we don't give them away.
+- Sensor public IPs. Publishing them labels them as honeypots, and attackers
+  would avoid them or feed them fake data.
+- Anyone's personal IP address (e.g. the team allowlist), email or phone
+  number.
+- Real attack data (attacker IPs, passwords, raw logs). Test fixtures and
+  sample logs use the documentation IP ranges `192.0.2.0/24`,
+  `198.51.100.0/24` and `203.0.113.0/24`, which are never routed on the internet.
+
+**Where they go instead:**
+
+| Value | Lives in |
+|---|---|
+| API keys used by Lambdas | Parameter Store `SecureString` under `/hp/...` |
+| Persona values, canary tokens | GitHub Environment secrets, injected by CI |
+| Account IDs for CI | GitHub Actions variables |
+| Account IDs for local bootstrap | `*.secret.auto.tfvars` (gitignored; copy the `.example` file) |
+
+GitHub secret scanning with push protection is on. If it blocks your push,
+**don't bypass it**: remove the secret, then rotate it.
+
+## Console vs code
+
+| Fine in the console | Code only | Never |
+|---|---|---|
+| Your account's security (MFA, users), billing, budgets | Anything Terraform manages | The root user (except billing tasks that require it) |
+| Looking around: logs, metrics, DynamoDB items, debugging | IAM for the system | Editing a Terraform-managed resource "just to test" |
+| GitHub settings | | |
+| Documented exceptions (e.g. typing API key values into Parameter Store) | | |
+
+## Handling attacker data
+
+Everything a sensor records was typed by an attacker. Treat it like malware.
+
+- **Never** `cat`, replay or open TTY logs or downloaded files in your
+  terminal. Escape sequences can attack your terminal itself.
+- **Never** render attacker strings as HTML, Markdown links or `@mentions`.
+  Grafana panels show plain text only. Wrap PR and issue text in code blocks.
+- **Never** run, import or `eval` anything an attacker uploaded.
+- In code: cap input sizes (4 KB for regex input), truncate fields before
+  storing them, and validate types. A malformed line must never crash the
+  parser.
+- Bait files may use canary tokens. **Never use real AWS keys as bait.**
+
+## Python
+
+- Python 3.13. Lambdas run `python3.13` on `arm64`.
+- One folder per Lambda under `services/`, with its tests in `tests/` inside
+  it. Use `pytest` and `moto` (fake AWS), so tests never touch real AWS.
+- Lint and format with `ruff`. Bandit runs in CI.
+
+## Docs
+
+- **ADRs:** `docs/adr/NNNN-title.md` (see ADR-0001).
+- **Runbooks:** `docs/runbooks/` (incident, teardown).
+- **Data contract:** `docs/data-contract.md` lists the event, session and attacker
+  formats, the API endpoints, and the alert and blocklist formats. Changing it
+  needs a PR approved by both the producer and the consumer.

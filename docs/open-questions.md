@@ -1,0 +1,97 @@
+# Open questions
+
+Things we still need to decide or find out. **Anyone (or their AI agent) can
+answer one:** open a PR that fills in the *Answer*, sets *Status* to
+`answered`, and tags the people listed under *Owner*.
+
+> **Private values never go in this file.** Account IDs, API keys, emails,
+> phone numbers and IP addresses are sent to @Sair117 directly. Here, just
+> write "sent privately on <date>".
+
+Status values: `open` · `answered` (waiting for the owners to agree) ·
+`decided` (agreed; the plan or an ADR is updated) · `dropped`.
+
+---
+
+## Q1. Which spoke account is whose?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1, @mr-kraken2411
+- **Context:** account B hosts **2 sensors** (us-east-1, eu-west-1); account C
+  hosts **1 sensor** (ap-south-1). B's owner pays about $5 more from their credits.
+  Member 1 (sensors) deploys into both through CI, so ownership only decides
+  whose credits pay for what.
+- **Answer:**
+
+## Q2. Member 1's account ID
+
+- **Status:** open
+- **Owner:** @mr-kraken2411
+- **Context:** needed so the `hp-team` role trusts that account (a one-line
+  change in `bootstrap/hub`). **Send it privately, don't write it here.**
+- **Answer:**
+
+## Q3. Does `hp-team` work from the CLI, not just the console?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1 (first), then @mr-kraken2411
+- **Context:** the role requires MFA (`aws:MultiFactorAuthPresent`). Console
+  "Switch role" with MFA should work. We haven't verified that credentials from
+  `aws login` carry the MFA flag. Test both and report the exact error, if any.
+  Steps are in [`bootstrap/hub/README.md`](../bootstrap/hub/README.md#teammates-getting-into-the-hub).
+- **Answer:** console: · CLI:
+
+## Q4. Teammate account setup done?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1, @mr-kraken2411
+- **Context:** each spoke account needs:
+  - an IAM admin user with MFA, and no root use;
+  - budgets with **credits excluded**;
+  - Terraform ≥ 1.15;
+  - AWS CLI ≥ 2.32 with `aws login`;
+  - GitHub invite accepted.
+- **Answer:**
+
+## Q5. Data contract
+
+- **Status:** open (Day 1 meeting)
+- **Owner:** everyone
+- **Context:** agree and write `docs/data-contract.md`:
+  - the event, session, attacker, blocklist and unmatched-command records;
+  - API JSON;
+  - the alert format;
+  - S3 raw prefix. **Proposed:** `raw/<region-code>/<YYYY-MM-DD>/`, using the
+    codes in [conventions](conventions.md#names-and-tags) (`use1`, `euw1`,
+    `aps1`). The `sensor` field in every event must match it.
+  - Is the session vs attacker score split final as in the
+    [plan](plan.md#scoring)?
+- **Answer:**
+
+## Q6. API keys for enrichment
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1 (Member 2)
+- **Context:** create MaxMind (GeoLite2) and AbuseIPDB accounts. Keys go
+  into Parameter Store `SecureString` in the hub (`/hp/geoip/...`,
+  `/hp/reputation/...`) once Day 3 sets it up. **Never commit them.**
+- **Answer:**
+
+## Q7. Instructor and university clearance
+
+- **Status:** open
+- **Owner:** everyone
+- **Context:**
+  - Clear go-live of a live honeypot with the instructor and university
+    before the sensors go live (Day 3).
+  - Confirm the course doesn't require AWS-native CI (we use GitHub Actions).
+  - Confirm the **submission date**.
+- **Answer:**
+
+## Q8. Submitted copy of the proposal
+
+- **Status:** open
+- **Owner:** everyone
+- **Context:** fill in the names, instructor, group number and date on the
+  submitted copy. The copy itself stays out of git.
+- **Answer:**
