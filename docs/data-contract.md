@@ -99,7 +99,7 @@ a try/except, one line at a time.
 | `cowrie.session.file_download` / `.failed` | `url`, `shasum`, `outfile` |
 | `cowrie.session.file_upload` | `filename`, `shasum`, `outfile` |
 | `cowrie.direct-tcpip.request` | `dst_ip`, `dst_port` |
-| `cowrie.session.closed` | `duration` |
+| `cowrie.session.closed` | `duration_ms` (milliseconds in Cowrie 3.x; the parser stores `duration_s` = `duration_ms` / 1000) |
 | anything else | stored as-is (truncated), not counted |
 
 **Verification:** Cowrie's `sensor_name` is set to the region code. If an
