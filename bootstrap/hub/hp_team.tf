@@ -39,6 +39,32 @@ data "aws_iam_policy_document" "hp_team_trust" {
       values   = ["true"]
     }
   }
+
+  # Teammates who sign in through IAM Identity Center (an `awsapps.com/start`
+  # SSO portal) arrive as a role, not a user: Identity Center creates one per
+  # permission set, always under the protected path below. Only Identity Center
+  # can create roles there, so a sensor's instance role still can't match.
+  #
+  # Identity Center checks MFA itself at sign-in, but doesn't pass the MFA
+  # flag on, so this statement can't require it. MFA must be on in their
+  # Identity Center settings instead.
+  statement {
+    sid     = "TeammateIdentityCenterUsers"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "AWS"
+      identifiers = [for id in local.teammate_account_ids : "arn:aws:iam::${id}:root"]
+    }
+
+    # Covers both ARN shapes: with a region segment, and without one (when
+    # Identity Center lives in us-east-1).
+    condition {
+      test     = "ArnLike"
+      variable = "aws:PrincipalArn"
+      values   = [for id in local.teammate_account_ids : "arn:aws:iam::${id}:role/aws-reserved/sso.amazonaws.com/*"]
+    }
+  }
 }
 
 resource "aws_iam_role" "hp_team" {

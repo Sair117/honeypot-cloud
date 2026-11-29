@@ -37,6 +37,20 @@ rm terraform.tfstate terraform.tfstate.backup   # the bucket now has the only co
 **Console:** sign in to your own account (B or C) with MFA, then open the
 link from `terraform output hp_team_switch_role_url` (@Sair117 sends it privately).
 
+**Who can switch in** (if any of these is wrong, the console only says
+"Invalid information in one or more fields"):
+
+| You sign in as | Allowed? |
+|---|---|
+| An IAM user in your account, **with MFA** | ✅ After turning MFA on, sign out and back in |
+| Identity Center (SSO portal, `…awsapps.com/start`) | ✅ Make sure MFA is required in Identity Center's settings |
+| Your account's **root** user | ❌ Root can't switch roles. Use an IAM user |
+| An IAM user who signed in **without** MFA | ❌ |
+
+To see which one you are, click your name in the top-right corner of the
+console, or run `aws sts get-caller-identity`: the `Arn` contains `:user/`,
+`:assumed-role/AWSReservedSSO_…` or `:root`.
+
 **CLI:** add this to `~/.aws/config`. @Sair117 sends the real role ARN privately.
 
 ```ini
