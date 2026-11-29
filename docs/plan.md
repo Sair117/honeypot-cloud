@@ -274,4 +274,4 @@ only launch free-tier-eligible instance types.
 
 | Date | Done |
 |---|---|
-| 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. |
+| 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. GitHub: `protect-main` ruleset (PR + 1 approval, squash only, linear history), secret scanning with push protection, Dependabot alerts. Data contract drafted for the Day 1 meeting. |

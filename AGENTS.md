@@ -11,6 +11,7 @@ through an approval-gated CI/CD pipeline.
 | [`docs/plan.md`](docs/plan.md) | What we're building, architecture, who owns what, the day-by-day schedule, decisions, security controls, **current status** |
 | [`docs/open-questions.md`](docs/open-questions.md) | What's still undecided, and who needs to answer it |
 | [`docs/conventions.md`](docs/conventions.md) | How we work: Git, Terraform, names and tags, secrets, attacker data |
+| [`docs/data-contract.md`](docs/data-contract.md) | Every format passed between areas: S3 keys, DynamoDB tables, workflow input, alerts, blocklist, API JSON |
 | [`docs/adr/`](docs/adr/) | Why we made the big decisions |
 | `bootstrap/hub/README.md` | How the hub was bootstrapped, and how teammates get into it |
 

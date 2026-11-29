@@ -55,9 +55,10 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q5. Data contract
 
-- **Status:** open (Day 1 meeting)
+- **Status:** open. A draft is in [`docs/data-contract.md`](data-contract.md);
+  its section 10 lists what to decide in the meeting
 - **Owner:** everyone
-- **Context:** agree and write `docs/data-contract.md`:
+- **Context:** agree on `docs/data-contract.md`:
   - the event, session, attacker, blocklist and unmatched-command records;
   - API JSON;
   - the alert format;
