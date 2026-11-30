@@ -81,6 +81,10 @@ repo**:
 
 That way two stacks can never share a key by accident.
 
+**One exception:** `bootstrap/member-account` keeps its state on the laptop of
+the person who applied it, because it runs in a spoke account before anything
+there can reach the hub's bucket. See its [README](../bootstrap/member-account/README.md).
+
 **Files in each stack or module:**
 
 | File | Holds |

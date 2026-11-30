@@ -1,6 +1,6 @@
 # 2. CI logs in with OIDC; the deploy role is broad but gated and fenced
 
-- **Status:** Proposed
+- **Status:** Accepted (PR #2, 2026-11-29)
 - **Date:** 2026-11-29
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
