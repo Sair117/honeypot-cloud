@@ -68,7 +68,8 @@ sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, 
 .github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply). See docs/conventions.md
 infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
 infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor (Day 4 adds SQS + DLQ)
+infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot script); used by the spoke stacks
 ```
 
-More folders (`infra/modules/`, `infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the
+More folders (`infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the
 schedule reaches them. See [conventions](docs/conventions.md#repository-layout).
