@@ -190,8 +190,11 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
   }
   ```
 
-  How a spoke owner plans their stack from a laptop gets settled with the
-  first spoke stack (Day 3): `hp-plan` and `hp-deploy` only trust CI.
+  **Planning a spoke stack:** `hp-plan` and `hp-deploy` trust only CI, so
+  **CI's plan comment on the PR is the plan** (decided 2026-11-30). Locally,
+  spoke owners run `terraform fmt -check -recursive`,
+  `terraform init -backend=false` and `terraform validate` (plus
+  `terraform test` in modules).
 
 ## Names and tags
 
