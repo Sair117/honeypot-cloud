@@ -155,11 +155,14 @@ if [ "$mode" = check ]; then
     echo "::group::Scan $name"
     commands_off
     scan_ok=true
+    # Trivy runs as the runner's own user, not as root, so it holds no root
+    # in its container and its cache files stay ours to delete afterwards.
     docker run --rm \
+      --user "$(id -u):$(id -g)" --env HOME=/tmp \
       --volume "$work/tars:/scan:ro" \
-      --volume "$work/cache:/root/.cache/trivy" \
+      --volume "$work/cache:/cache" \
       --volume "$repo_root/.trivyignore:/trivyignore:ro" \
-      "$TRIVY_IMAGE" image --input "/scan/$name.tar" \
+      "$TRIVY_IMAGE" image --input "/scan/$name.tar" --cache-dir /cache \
       --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed \
       --ignorefile /trivyignore --exit-code 1 --no-progress --format table ||
       scan_ok=false
