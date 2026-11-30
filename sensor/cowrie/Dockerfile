@@ -5,9 +5,9 @@
 # Docker uses. Sensors are t3.micro (x86), so build with
 # `--platform linux/amd64`.
 #
-# Tag:    cowrie/cowrie:3.1.8 (2026-11-23; plan.md needs >= 3.1.5)
-# Lookup: docker buildx imagetools inspect cowrie/cowrie:3.1.8
-FROM cowrie/cowrie:3.1.8@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
+# Tag:    cowrie/cowrie:3.1.10 (2026-11-30; plan.md needs >= 3.1.5)
+# Lookup: docker buildx imagetools inspect cowrie/cowrie:3.1.10
+FROM cowrie/cowrie:3.1.10@sha256:bb427704a27b1c18f5988292db9473944aa5d4055b749125702d569f352ea299
 
 # Only the settings we change. Cowrie loads its bundled cowrie.cfg.dist
 # first, then this file on top (src/cowrie/core/config.py).

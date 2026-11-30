@@ -15,7 +15,7 @@ Day 3; until then, test everything here on your laptop.
 
 | File | What it is |
 |---|---|
-| `cowrie/Dockerfile` | `cowrie/cowrie:3.1.8`, pinned by digest, plus our `cowrie.cfg`. Runs as uid 999, not root |
+| `cowrie/Dockerfile` | `cowrie/cowrie:3.1.10`, pinned by digest, plus our `cowrie.cfg`. Runs as uid 999, not root |
 | `cowrie/cowrie.cfg` | Only the settings we change, each with the reason and the plan.md control it implements. No persona values |
 | `cowrie/userdb.txt.example` | The login-rules format, with fake pairs. The real `userdb.txt` is a secret (gitignored) |
 | `persona/persona.env.example` | The persona env var **names**, with obvious placeholder values. The real `persona.env` is a secret (gitignored) |
@@ -37,6 +37,16 @@ volume **read-only**.
 On Day 3, Fluent Bit runs with **host networking** and uses the instance
 role through IMDS. IMDS hop limit 1 blocks containers on the Docker bridge,
 which is what keeps Cowrie away from the instance credentials.
+
+### Image scan in CI
+
+CI builds both images and scans them with Trivy before anything is pushed to
+ECR ([ADR-0003](../docs/adr/0003-container-images-scan-before-credentials.md)).
+It blocks HIGH and CRITICAL vulnerabilities **that have a fix**; unfixed ones
+are listed but don't block. Findings in the upstream base images that don't
+affect us go in [`.trivyignore`](../.trivyignore), each with a reason and an
+`exp:` date, so they're looked at again. To fix a finding, bump the base image
+first (new digest); ignore only what's left.
 
 ### Where the private values come from
 
@@ -123,7 +133,7 @@ Remove-Item -Recurse -Force .local-test
 
 | Control ([plan.md](../docs/plan.md#security-controls-owner-due-day)) | Where |
 |---|---|
-| Cowrie ≥ 3.1.5, pinned by digest | `cowrie/Dockerfile` (3.1.8) |
+| Cowrie ≥ 3.1.5, pinned by digest | `cowrie/Dockerfile` (3.1.10) |
 | Downloads capped at 10 MB; SFTP/SCP under the same caps | `download_limit_size` (Cowrie applies it to wget, curl, SFTP and SCP) |
 | `ttylog_min_free` about 1 GB | `ttylog_min_free = 1073741824` |
 | nc can't connect | `nc_rate_limit_requests = 0` (no on/off switch exists; a limit of 0 refuses every connection) |
