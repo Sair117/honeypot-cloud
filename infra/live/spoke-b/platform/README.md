@@ -6,7 +6,7 @@ Account B's account-level settings (Member 3, @Sair117). Applied by CI through
 
 | What | Why |
 |---|---|
-| SSM Default Host Management in us-east-1 and eu-west-1 ([module](../../../modules/ssm-default-host/README.md)) | Admins reach the sensors through Session Manager. The sensors have no admin SSH port, and `hp-sensor-<code>` has no SSM permissions of its own |
+| SSM Default Host Management in us-east-1 and eu-west-1 ([module](../../../modules/ssm-default-host/README.md)) | Admins reach the sensors through Session Manager. The sensors have no admin SSH port, and `hp-sensor-<code>` has no SSM management permissions (it only reads its own secrets, ADR-0004) |
 
 CloudTrail, GuardDuty and the budget kill switch join this stack later on
 Day 3.

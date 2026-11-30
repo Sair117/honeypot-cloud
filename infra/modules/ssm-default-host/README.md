@@ -27,6 +27,10 @@ Used by `infra/live/hub/platform` (us-east-1) and
   `ssm:*` in an instance role, and that instance drops out of Session Manager
   (AWS docs: "Managing EC2 instances automatically with Default Host
   Management Configuration", Prerequisites).
+- **Reading the instance's own secrets is fine.** A sensor's
+  `ssm:GetParameters` on its own `/hp/sensor/<code>/*` (ADR-0004, PR #16)
+  doesn't stop DHMC: only `ssm:UpdateInstanceInformation` does. Grant
+  exactly that read on that path, never `ssm:*`.
 - **The instance must require IMDSv2** (`http_tokens = "required"`), and run
   SSM agent 3.2.582 or later. Amazon Linux 2023 ships a newer agent.
 - **Port 443 out** must reach the SSM endpoints. The sensor's security group

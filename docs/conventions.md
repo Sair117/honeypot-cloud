@@ -106,11 +106,13 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
   strings. Terraform then checks the structure.
 - Every provider sets `allowed_account_ids`, so a stack can never be applied
   to the wrong account.
-- **Instance roles never get SSM permissions** (no `AmazonSSMManagedInstanceCore`,
-  no `ssm:UpdateInstanceInformation`). Session Manager comes from Default Host
-  Management instead (`infra/modules/ssm-default-host`). If an instance role
-  allows that action, the agent uses it and the instance drops out of Session
-  Manager.
+- **Instance roles get no SSM management permissions:** no
+  `AmazonSSMManagedInstanceCore`, no `ssm:UpdateInstanceInformation`, no
+  `ssm:*`. Session Manager comes from Default Host Management instead
+  (`infra/modules/ssm-default-host`). If an instance role allows that action,
+  the agent uses it and the instance drops out of Session Manager.
+  **Reading its own secrets is fine:** a sensor may `ssm:GetParameters` on its
+  own `/hp/sensor/<code>/*` (ADR-0004, PR #16).
 - Put `lifecycle { prevent_destroy = true }` on anything holding data we can't
   recreate (state, raw logs).
 - **Terraform never reads secret values.** Refer to `/hp/...` parameters by
