@@ -5,7 +5,7 @@ their own admin user. It creates the two roles CI hops into from the hub:
 
 | Role | Trusts only | Can do |
 |---|---|---|
-| `hp-plan` | the hub's `gha-plan` | Read-only, so PRs can run `terraform plan` on sensor stacks |
+| `hp-plan` | the hub's `gha-plan` | Read-only, so PRs can run `terraform plan` on sensor stacks. It can never read the sensors' secrets (`/hp/...`), by any route ([ADR-0004](../../docs/adr/0004-sensor-secrets-github-to-parameter-store.md)) |
 | `hp-deploy` | the hub's `gha-apply` | Deploy the sensors, fenced by guardrails (below) |
 
 **Guardrails on `hp-deploy`:** it can't modify `hp-plan` or `hp-deploy`, it
@@ -33,7 +33,7 @@ aws login                  # as YOUR admin user, in YOUR account
 aws sts get-caller-identity   # check: the Account must be yours
 
 terraform init
-terraform plan             # expect: 5 to add, 0 to change, 0 to destroy
+terraform plan             # expect: 6 to add, 0 to change, 0 to destroy
 terraform apply
 ```
 
@@ -42,11 +42,25 @@ account ID). It confirms the roles exist. Your account ID becomes the
 `SPOKE_B_ACCOUNT_ID` or `SPOKE_C_ACCOUNT_ID` GitHub secret, and CI builds the
 role ARNs from it.
 
+## Already applied? Re-apply once (PR #19)
+
+PR #19 adds `hp-plan`'s read deny (policy `no-secrets`). If you applied
+before it (account B), pull `main` and run it again from the same folder,
+with your `terraform.tfstate`:
+
+```sh
+git switch main && git pull
+cd bootstrap/member-account
+aws login                     # YOUR admin user, YOUR account
+terraform plan                # expect: 1 to add, 0 to change, 0 to destroy
+terraform apply
+```
+
 ## State is kept on your laptop (an exception)
 
 Every other stack keeps its state in the hub's bucket. This one doesn't:
 you'd need to reach the hub's bucket from your account first, and this stack
-is only 5 IAM resources that never change.
+is only 6 IAM resources that rarely change.
 
 - `terraform.tfstate` stays in this folder. It's gitignored, so **don't
   delete it**.

@@ -82,13 +82,38 @@ data "aws_iam_policy_document" "gha_plan_extras" {
   }
 
   # Anyone who can open a PR can change the workflow, and this public repo's
-  # Actions logs are public. So PR runs must never be able to read our API
-  # keys. (Terraform only ever refers to these parameters by name.)
+  # Actions logs are public. So PR runs must never be able to read our
+  # secrets, by any route (ADR-0004, decision 5). Terraform only ever refers
+  # to these parameters by name.
+  #   - ssm:GetParameter* is all four calls that return a value, including
+  #     GetParameterHistory (old values).
+  #   - A path query (GetParametersByPath) is checked against the PATH, not
+  #     the parameters it returns, so the paths above /hp/* are denied too.
   statement {
-    sid       = "NeverReadProjectSecrets"
+    sid     = "NeverReadProjectSecrets"
+    effect  = "Deny"
+    actions = ["ssm:GetParameter*"]
+    resources = [
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/",
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/hp",
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/hp/*",
+    ]
+  }
+
+  # Backstop: no decrypting through Parameter Store at all, so no SecureString
+  # value can come back by a route we didn't think of. The aws/ssm key lets
+  # everyone in the account decrypt, so only a deny can stop it.
+  statement {
+    sid       = "NeverDecryptThroughSsm"
     effect    = "Deny"
-    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
-    resources = ["arn:aws:ssm:*:${var.hub_account_id}:parameter/hp/*"]
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = ["ssm.*.amazonaws.com"]
+    }
   }
 }
 
