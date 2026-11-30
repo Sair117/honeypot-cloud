@@ -1,0 +1,171 @@
+# Terraform for infra/live/: plan on every PR, apply after merge with approval.
+#
+#   PR into main   -> `plan` job, as gha-plan (read-only). Comments on the PR
+#                     with which resources would change.
+#   merge to main  -> `apply` job, in the `prod` environment. Waits until a
+#                     reviewer approves, then plans and applies, as gha-apply.
+#
+# Logs in to AWS with OIDC, no stored keys (bootstrap/hub/github_oidc.tf,
+# ADR-0002). gha-plan trusts only PR runs of this repo; gha-apply trusts only
+# jobs in the `prod` environment.
+#
+# This repo is public, so its logs are too. The script never prints raw
+# Terraform output (.github/scripts/terraform-stacks.sh), and account IDs come
+# from secrets, which GitHub masks.
+#
+# Actions are pinned to full commit SHAs: a tag can be moved, a SHA can't.
+
+name: terraform
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform-stacks.sh"
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform-stacks.sh"
+  # Re-run an apply by hand (still from main, still needs approval).
+  workflow_dispatch:
+
+# Nothing by default; each job asks for only what it needs.
+permissions: {}
+
+defaults:
+  run:
+    # Fail on any error, including inside pipes.
+    shell: bash
+
+env:
+  TF_VERSION: "1.15.9"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  plan:
+    name: plan
+    # Only PRs from branches of this repo. A fork's PR gets no OIDC token and
+    # no secrets, so it couldn't log in anyway: skip it cleanly.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks
+      pull-requests: write # the summary comment
+    concurrency:
+      group: terraform-plan-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          # The wrapper copies Terraform's output into the log. The log is
+          # public, so it stays off.
+          terraform_wrapper: false
+
+      - name: Log in to AWS as gha-plan
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-plan
+          role-session-name: gha-plan-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Plan every stack
+        run: bash .github/scripts/terraform-stacks.sh plan
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TF_VAR_hub_account_id: ${{ secrets.HUB_ACCOUNT_ID }}
+          TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+          TF_VAR_spoke_role_name: hp-plan
+
+      - name: Post the summary on the PR
+        if: ${{ !cancelled() && hashFiles('terraform-summary.md') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # One comment per PR, updated on every push.
+          marker='<!-- hp-terraform-summary -->'
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
+            | sed -n '1p')"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@terraform-summary.md >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@terraform-summary.md >/dev/null
+          fi
+
+  apply:
+    name: apply
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The job waits here until a reviewer approves the deployment.
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks
+      actions: read # lets the guard read the environment's rules
+    # One apply at a time, and a running apply is never cancelled. If several
+    # merges queue up, only the newest waits: it already includes the others.
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false
+    steps:
+      - name: Refuse to run unless prod requires approval and allows only main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub creates a missing environment on first use, with no rules.
+          # gha-apply trusts any job in `prod`, so without this check a deleted
+          # or misconfigured environment would deploy with no one approving.
+          env_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod")"
+          reviewers="$(jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' <<<"$env_json")"
+          custom="$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<<"$env_json")"
+          branches=""
+          if [ "$custom" = true ]; then
+            branches="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod/deployment-branch-policies" \
+              --jq '[.branch_policies[].name] | sort | join(",")')"
+          fi
+          if [ "$reviewers" -lt 1 ] || [ "$branches" != main ]; then
+            echo "::error::The prod environment must require a reviewer and allow only the main branch (Settings > Environments > prod)."
+            exit 1
+          fi
+          echo "prod: approval required, main only."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Log in to AWS as gha-apply
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-apply
+          role-session-name: gha-apply-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Plan and apply every stack
+        run: bash .github/scripts/terraform-stacks.sh apply
+        env:
+          TF_VAR_hub_account_id: ${{ secrets.HUB_ACCOUNT_ID }}
+          TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+          TF_VAR_spoke_role_name: hp-deploy
