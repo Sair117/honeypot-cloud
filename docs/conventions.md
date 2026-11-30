@@ -78,6 +78,8 @@ repo**:
 | `bootstrap/hub/` | `bootstrap/hub/terraform.tfstate` |
 | `infra/live/hub/ingestion/` | `infra/live/hub/ingestion/terraform.tfstate` |
 | `infra/live/hub/pipeline/` | `infra/live/hub/pipeline/terraform.tfstate` |
+| `infra/live/hub/platform/` | `infra/live/hub/platform/terraform.tfstate` |
+| `infra/live/spoke-b/platform/` | `infra/live/spoke-b/platform/terraform.tfstate` |
 | `infra/live/spoke-b/sensors/` | `infra/live/spoke-b/sensors/terraform.tfstate` |
 
 That way two stacks can never share a key by accident.
@@ -104,6 +106,11 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
   strings. Terraform then checks the structure.
 - Every provider sets `allowed_account_ids`, so a stack can never be applied
   to the wrong account.
+- **Instance roles never get SSM permissions** (no `AmazonSSMManagedInstanceCore`,
+  no `ssm:UpdateInstanceInformation`). Session Manager comes from Default Host
+  Management instead (`infra/modules/ssm-default-host`). If an instance role
+  allows that action, the agent uses it and the instance drops out of Session
+  Manager.
 - Put `lifecycle { prevent_destroy = true }` on anything holding data we can't
   recreate (state, raw logs).
 - **Terraform never reads secret values.** Refer to `/hp/...` parameters by
