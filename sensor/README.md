@@ -56,6 +56,15 @@ first (new digest); ignore only what's left.
 | Login rules | `cowrie/userdb.txt`, copied from the example | `prod` secret `SENSOR_<CODE>_USERDB`, copied to `/hp/sensor/<code>/userdb` the same way |
 | Region code (`use1`, `euw1`, `aps1`) | `SENSOR_CODE` env var, default `use1` | Set by the Terraform module |
 
+**Before you send your real files to be stored,** check them. It runs the
+same checks as the deploy, locally, with no AWS: all 7 persona variables set,
+the banner matching `ssh -V`, no accept-everything login rule, and no template
+placeholders.
+
+```sh
+bash .github/scripts/sensor-secrets.sh check persona.env userdb.txt
+```
+
 Cowrie reads `COWRIE_<SECTION>_<OPTION>` env vars (uppercased) before its
 config files, so the persona never has to be written into a file in the
 image.

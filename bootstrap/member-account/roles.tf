@@ -41,6 +41,46 @@ resource "aws_iam_role_policy_attachment" "hp_plan_read_only" {
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
 
+# PR runs can print whatever they read into the public Actions logs, so this
+# read-only role must never read the sensors' secrets (/hp/sensor/<code>/...),
+# by any route (ADR-0004, decision 5). Same denies as the hub's gha-plan.
+data "aws_iam_policy_document" "hp_plan_no_secrets" {
+  # All four calls that return a value (GetParameterHistory included), and the
+  # paths above /hp/*: a path query is checked against the path, not the
+  # parameters it returns.
+  statement {
+    sid     = "NeverReadProjectSecrets"
+    effect  = "Deny"
+    actions = ["ssm:GetParameter*"]
+    resources = [
+      "arn:aws:ssm:*:${var.spoke_account_id}:parameter/",
+      "arn:aws:ssm:*:${var.spoke_account_id}:parameter/hp",
+      "arn:aws:ssm:*:${var.spoke_account_id}:parameter/hp/*",
+    ]
+  }
+
+  # Backstop: no decrypting through Parameter Store at all. The aws/ssm key
+  # lets everyone in the account decrypt, so only a deny can stop it.
+  statement {
+    sid       = "NeverDecryptThroughSsm"
+    effect    = "Deny"
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = ["ssm.*.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "hp_plan_no_secrets" {
+  name   = "no-secrets"
+  role   = aws_iam_role.hp_plan.id
+  policy = data.aws_iam_policy_document.hp_plan_no_secrets.json
+}
+
 # ----------------------------------------------------------------------------
 # hp-deploy: deploys the sensors, only when called by the hub's gha-apply.
 # ----------------------------------------------------------------------------

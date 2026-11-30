@@ -274,6 +274,21 @@ jobs:
           aws-region: us-east-1
           mask-aws-account-id: true
 
+      # ADR-0004: before Terraform, so a new sensor finds its values at first
+      # boot. Only this step gets the secrets; Terraform never sees them. A bad
+      # or unwritable value fails it, and the job stops here.
+      - name: Copy the sensors' secrets to Parameter Store
+        run: bash .github/scripts/sensor-secrets.sh sync
+        env:
+          SPOKE_B_ACCOUNT_ID: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          SPOKE_C_ACCOUNT_ID: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+          SENSOR_USE1_PERSONA: ${{ secrets.SENSOR_USE1_PERSONA }}
+          SENSOR_USE1_USERDB: ${{ secrets.SENSOR_USE1_USERDB }}
+          SENSOR_EUW1_PERSONA: ${{ secrets.SENSOR_EUW1_PERSONA }}
+          SENSOR_EUW1_USERDB: ${{ secrets.SENSOR_EUW1_USERDB }}
+          SENSOR_APS1_PERSONA: ${{ secrets.SENSOR_APS1_PERSONA }}
+          SENSOR_APS1_USERDB: ${{ secrets.SENSOR_APS1_USERDB }}
+
       - name: Compute image tags
         run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
 

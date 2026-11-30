@@ -1,6 +1,6 @@
 # 4. Sensor secrets: kept in GitHub, copied to Parameter Store by the approved deploy, read by each sensor at boot
 
-- **Status:** Proposed (PR #16)
+- **Status:** Accepted (PR #16, 2026-11-30). Built in PR #19
 - **Date:** 2026-11-30
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
@@ -83,8 +83,13 @@ the secrets in its own environment. No other step sees them.
   - the banner starts with `SSH-2.0-` and names the same OpenSSH version as
     `ssh -V` (proof test 5);
   - the login rules aren't empty, and don't accept any password for any user
-    (`*:x:*`);
+    (`*:x:*`, or a match-everything regex like `*:x:/.*/`);
+  - neither still has the template's placeholder values;
   - each value fits in 4 KB.
+
+  Windows line endings are removed first. Anyone can run the same checks
+  locally, with no AWS, before sending their files:
+  `bash .github/scripts/sensor-secrets.sh check persona.env userdb.txt`.
 
   If a check or a write fails, the job stops before Terraform runs.
 - **Never printed:**
@@ -107,7 +112,10 @@ the secrets in its own environment. No other step sees them.
 - **No KMS permission needed:** the `aws/ssm` key lets every principal in
   the account decrypt.
 - **A boot service fetches them:** a systemd service runs on every start.
-  - It writes them to `/run/hp/`, which lives in memory and is never on disk.
+  - It writes them to `/run/hp/`, which lives in memory, not on disk.
+    (Docker does keep Cowrie's environment, so the persona, in its container
+    record under `/var/lib/docker` while Cowrie runs. That's root-only, on
+    the encrypted root disk, and gone when the container is removed.)
   - Only root and Cowrie's user can read them there.
   - Then it starts the containers. The persona goes in as Cowrie's env file,
     and the login rules as its read-only `userdb.txt`.
