@@ -96,7 +96,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q7. Instructor and university clearance
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** everyone
 - **Context:**
   - Clear go-live of a live honeypot with the instructor and university
@@ -104,6 +104,11 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   - Confirm the course doesn't require AWS-native CI (we use GitHub Actions).
   - Confirm the **submission date**.
 - **Answer:**
+  - **Go-live:** cleared by the instructor on 2026-11-30 (reported by
+    @mr-kraken2411). The sensors may go live.
+  - **Submission:** 17–18 December 2026.
+  - **CI:** not required to be AWS-native; we use GitHub Actions with OIDC
+    ([plan.md](plan.md#key-decisions-and-why)).
 
 ## Q8. Submitted copy of the proposal
 
