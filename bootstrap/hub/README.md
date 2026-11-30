@@ -7,9 +7,9 @@ the two things that have to exist before anything else can work:
 |---|---|
 | `hp-tfstate-…` S3 bucket | Every other stack stores its Terraform state here |
 | `hp-team` IAM role | How teammates get into the hub (read-only, plus `terraform plan`) |
-| GitHub OIDC provider, `gha-plan`, `gha-apply` | How CI logs in to AWS without stored keys |
+| GitHub OIDC provider, `gha-plan`, `gha-apply`, `gha-images` | How CI logs in to AWS without stored keys |
 
-It also holds the GitHub OIDC provider and the CI roles `gha-plan` (PR checks, read-only) and `gha-apply` (deploys, `prod` environment only). See ADR-0002.
+It also holds the GitHub OIDC provider and the CI roles `gha-plan` (PR checks, read-only), `gha-apply` (deploys, `prod` environment only) and `gha-images` (pushes images to ECR, `main` only). See ADR-0002 and ADR-0003.
 
 ## First-time setup (chicken-and-egg)
 
