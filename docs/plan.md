@@ -218,7 +218,9 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
   80/443 only. k3s takes no inbound traffic from the internet; kubectl goes
   over an SSM port-forward.
 - **Credentials** (M3, Days 2–3): SSM through DHMC, not
-  `AmazonSSMManagedInstanceCore`, so instance roles can't read Parameter Store.
+  `AmazonSSMManagedInstanceCore`, so instance roles can't read Parameter Store,
+  except each sensor's own `/hp/sensor/<code>/` values. Read-only CI roles
+  can't read any `/hp/` value ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)).
   Sensor credentials only work from the sensor's own Elastic IP. Separate plan
   and deploy roles. OIDC `sub` pinned to this repo. Every action SHA-pinned; no
   `pull_request_target`.
@@ -248,7 +250,9 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 
 **Persona:** each sensor poses as an ordinary Debian server on AWS. The repo
 holds **templates only**. The real values and canary tokens are GitHub
-Environment secrets, injected at deploy time. Never plant real AWS keys as bait.
+Environment secrets. The approved deploy copies them to Parameter Store in the
+sensor's account, and the sensor reads them at boot
+([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)). Never plant real AWS keys as bait.
 
 ## Cost guardrails
 
