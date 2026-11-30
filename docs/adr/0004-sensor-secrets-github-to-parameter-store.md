@@ -1,6 +1,6 @@
 # 4. Sensor secrets: kept in GitHub, copied to Parameter Store by the approved deploy, read by each sensor at boot
 
-- **Status:** Proposed (PR #15)
+- **Status:** Proposed (PR #16)
 - **Date:** 2026-11-30
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
