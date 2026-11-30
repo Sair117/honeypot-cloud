@@ -52,8 +52,8 @@ first (new digest); ignore only what's left.
 
 | Value | Locally | On a sensor (Day 3) |
 |---|---|---|
-| Persona (hostname, banner, `ssh -V`, kernel strings) | `persona/persona.env`, copied from the example | GitHub Environment secrets, injected by CI |
-| Login rules | `cowrie/userdb.txt`, copied from the example | GitHub Environment secret, injected by CI |
+| Persona (hostname, banner, `ssh -V`, kernel strings) | `persona/persona.env`, copied from the example | `prod` secret `SENSOR_<CODE>_PERSONA`, copied by the deploy to Parameter Store `/hp/sensor/<code>/persona`, read at boot ([ADR-0004](../docs/adr/0004-sensor-secrets-github-to-parameter-store.md)) |
+| Login rules | `cowrie/userdb.txt`, copied from the example | `prod` secret `SENSOR_<CODE>_USERDB`, copied to `/hp/sensor/<code>/userdb` the same way |
 | Region code (`use1`, `euw1`, `aps1`) | `SENSOR_CODE` env var, default `use1` | Set by the Terraform module |
 
 Cowrie reads `COWRIE_<SECTION>_<OPTION>` env vars (uppercased) before its

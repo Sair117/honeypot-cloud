@@ -109,8 +109,10 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
 - **Terraform never reads secret values.** Refer to `/hp/...` parameters by
   name or ARN only (in IAM policies, or as Lambda environment variables
   holding the *name*), never through `data "aws_ssm_parameter"`. Lambdas fetch
-  the value at runtime. CI's plan role is denied reading them
-  ([ADR-0002](adr/0002-ci-identity-oidc-and-gated-deploy-role.md)).
+  the value at runtime. CI's read-only roles (`gha-plan`, and `hp-plan` in
+  the spokes) are denied reading them by any route
+  ([ADR-0002](adr/0002-ci-identity-oidc-and-gated-deploy-role.md),
+  [ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)).
 - **Checkov:** every skip needs a written reason, on the line itself:
   `#checkov:skip=CKV_AWS_144:State is tiny and versioned; cross-region replication isn't worth the cost`
 
@@ -193,7 +195,7 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 | S3 bucket | `bucket_prefix = "hp-raw-logs-"` (AWS adds a unique suffix) |
 | EC2 `Name` tag | `hp-sensor-euw1`, `hp-k3s-server` |
 | IAM role | The names in proposal §9: `hp-team`, `hp-plan`, `hp-deploy`, `gha-plan`, `gha-apply` |
-| Parameter Store | `/hp/<component>/<name>`, e.g. `/hp/reputation/abuseipdb-key` |
+| Parameter Store | `/hp/<component>/<name>`, e.g. `/hp/reputation/abuseipdb-key`, `/hp/sensor/use1/persona` |
 
 **Region codes** are used in names, S3 prefixes and the `sensor` field of every
 event:
@@ -239,7 +241,7 @@ shows what each part of the system costs.
 | Value | Lives in |
 |---|---|
 | API keys used by Lambdas | Parameter Store `SecureString` under `/hp/...` |
-| Persona values, canary tokens | GitHub Environment secrets, injected by CI |
+| Sensor persona, login rules, canary tokens | `prod` environment secrets `SENSOR_<CODE>_PERSONA` and `SENSOR_<CODE>_USERDB`. The approved deploy copies them to Parameter Store `/hp/sensor/<code>/...` in the sensor's account, and the sensor reads them at boot ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)) |
 | Account IDs for CI | GitHub Actions **secrets** `HUB_ACCOUNT_ID`, `SPOKE_B_ACCOUNT_ID`, `SPOKE_C_ACCOUNT_ID` (secrets, not variables: GitHub hides secrets in the public logs). CI builds the role ARNs from them |
 | Account IDs for local bootstrap | `*.secret.auto.tfvars` (gitignored; copy the `.example` file) |
 
