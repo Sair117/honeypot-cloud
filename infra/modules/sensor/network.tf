@@ -86,7 +86,7 @@ resource "aws_security_group" "this" {
 
 resource "aws_vpc_security_group_ingress_rule" "ssh_trap" {
   security_group_id = aws_security_group.this.id
-  description       = "SSH honeypot (host 22 -> Cowrie 2222)"
+  description       = "SSH honeypot: host port 22 to Cowrie 2222"
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
