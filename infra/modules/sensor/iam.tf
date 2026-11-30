@@ -8,7 +8,12 @@
 #
 # Deliberately NOT attached: AmazonSSMManagedInstanceCore. SSM access comes
 # from the account's Default Host Management Configuration (M3), so this role
-# can't read Parameter Store.
+# can't read Parameter Store, except this sensor's own /hp/sensor/<code>/
+# values (ADR-0004).
+
+data "aws_region" "current" {}
+
+data "aws_caller_identity" "current" {}
 
 locals {
   role_name = "hp-sensor-${var.sensor_code}"
@@ -75,6 +80,21 @@ data "aws_iam_policy_document" "sensor" {
       "ecr:BatchCheckLayerAvailability",
     ]
     resources = ["arn:aws:ecr:us-east-1:${local.hub_account_id}:repository/hp-*"]
+
+    condition {
+      test     = "IpAddress"
+      variable = "aws:SourceIp"
+      values   = ["${aws_eip.this.public_ip}/32"]
+    }
+  }
+
+  # Its own persona and login rules, written by the approved deploy
+  # (ADR-0004). Names only: Terraform never reads the values. No KMS
+  # permission needed: the AWS-managed aws/ssm key lets the account decrypt.
+  statement {
+    sid       = "ReadOwnSecrets"
+    actions   = ["ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/hp/sensor/${var.sensor_code}/*"]
 
     condition {
       test     = "IpAddress"

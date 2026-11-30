@@ -1,0 +1,300 @@
+#!/bin/bash
+# Honeypot sensor ${sensor_code}: first-boot setup (rendered by Terraform,
+# run once as root by cloud-init). Log: /var/log/hp-boot.log
+#
+# Sets up the host (plan.md, Security controls: Container and host), then
+# runs Cowrie and Fluent Bit as systemd units with the same hardening as
+# sensor/compose.yaml. This script holds no secrets: at every start the
+# sensor fetches its persona and login rules from Parameter Store
+# (ADR-0004), and Cowrie starts only if both are there (fail closed).
+set -euo pipefail
+exec > >(tee -a /var/log/hp-boot.log) 2>&1
+echo "hp-boot: start $(date -u +%FT%TZ)"
+
+# Wait for the internet (the Elastic IP is attached before boot). Any HTTP
+# answer proves it works: ECR's endpoint answers 404, so no curl -f.
+for _ in $(seq 1 30); do
+  if curl -s -o /dev/null --max-time 5 https://ecr.us-east-1.amazonaws.com/; then break; fi
+  sleep 5
+done
+
+# --- Host ---------------------------------------------------------------
+# Latest security updates (AL2023 pins repositories to a release; "latest"
+# moves to the newest one).
+for attempt in 1 2 3; do
+  dnf -y upgrade --releasever=latest && break
+  [ "$attempt" -lt 3 ] || { echo "hp-boot: dnf upgrade failed, stopping"; exit 1; }
+  sleep 30
+done
+
+# 1 GiB swap, so a memory spike slows the t3.micro down instead of killing it.
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >>/etc/fstab
+fi
+
+# Port 22 belongs to Cowrie. The host's own sshd is turned off: there is no
+# admin SSH; admins use SSM.
+systemctl disable --now sshd.service || true
+
+# --- Docker -------------------------------------------------------------
+dnf -y install docker
+command -v iptables >/dev/null || { echo "hp-boot: iptables missing, stopping"; exit 1; }
+install -d -m 0755 /etc/docker
+# Log rotation for container output; containers can't gain privileges; they
+# can't talk to each other; their DNS is the Amazon resolver (the firewall
+# allows no other DNS server).
+cat >/etc/docker/daemon.json <<'EOF'
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" },
+  "no-new-privileges": true,
+  "icc": false,
+  "dns": ["${vpc_dns}"]
+}
+EOF
+systemctl enable --now docker.service
+
+# --- Persona and login rules (ADR-0004) -----------------------------------
+# Fetched at every start from this sensor's own Parameter Store values into
+# /run/hp/ (memory only, never on disk), readable only by root and Cowrie's
+# user (uid 999). Values are never printed. If either is missing, empty or
+# incomplete, this fails and Cowrie doesn't start: without its logins Cowrie
+# accepts almost any password, and without its persona it shows public
+# honeypot defaults.
+cat >/usr/local/sbin/hp-secrets <<'EOF'
+#!/bin/bash
+set -euo pipefail
+umask 077
+fail() { echo "hp-secrets: NOT starting Cowrie: $1" >&2; exit 1; }
+install -d -m 0750 -o root -g 999 /run/hp
+
+fetch() { # fetch <name> <file>: one SecureString value into a file
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if aws ssm get-parameters --region ${region} --with-decryption \
+      --names "/hp/sensor/${sensor_code}/$1" \
+      --query 'Parameters[0].Value' --output text >"$2.tmp"; then
+      mv "$2.tmp" "$2"
+      return 0
+    fi
+    sleep $((attempt * 5))
+  done
+  rm -f "$2.tmp"
+  fail "can't read /hp/sensor/${sensor_code}/$1 from Parameter Store"
+}
+
+fetch persona /run/hp/persona.env
+fetch userdb /run/hp/userdb.txt
+# A missing parameter comes back as the text "None".
+for f in persona.env userdb.txt; do
+  if [ ! -s "/run/hp/$f" ] || [ "$(cat "/run/hp/$f")" = None ]; then
+    fail "/hp/sensor/${sensor_code}/$${f%%.*} is not set (store the prod secret, then rerun the deploy)"
+  fi
+done
+
+grep -qvE '^[[:space:]]*(#|$)' /run/hp/userdb.txt || fail "userdb has no rules"
+if grep -qE '^[[:space:]]*\*:[^:]*:\*[[:space:]]*$' /run/hp/userdb.txt; then
+  fail "userdb accepts any password for any user (*:x:*)"
+fi
+for key in COWRIE_HONEYPOT_HOSTNAME COWRIE_SSH_VERSION COWRIE_SHELL_SSH_VERSION \
+  COWRIE_SHELL_KERNEL_VERSION COWRIE_SHELL_KERNEL_BUILD_STRING \
+  COWRIE_SHELL_HARDWARE_PLATFORM COWRIE_SHELL_OPERATING_SYSTEM; do
+  value="$(grep -E "^$key=" /run/hp/persona.env | head -n 1 | cut -d= -f2-)" || value=""
+  [ -n "$value" ] || fail "persona variable $key is missing or empty"
+done
+
+chown root:root /run/hp/persona.env && chmod 0600 /run/hp/persona.env # read by docker (root)
+chown root:999 /run/hp/userdb.txt && chmod 0440 /run/hp/userdb.txt    # mounted read-only into Cowrie
+echo "hp-secrets: persona and userdb present"
+EOF
+chmod 0755 /usr/local/sbin/hp-secrets
+
+# --- Firewall for containers (DOCKER-USER) -------------------------------
+# Docker sends forwarded container traffic through the DOCKER-USER chain
+# first; traffic from a container to the host itself goes through INPUT
+# (HP-INPUT below). Fluent Bit uses the host network, so none of this touches
+# it. Re-applied whenever
+# Docker (re)starts, because Docker rebuilds its chains.
+cat >/usr/local/sbin/hp-firewall <<'EOF'
+#!/bin/bash
+set -euo pipefail
+ipt() { iptables -w "$@"; }
+# 0. Containers can't reach the host itself (its private IP, the docker0
+#    gateway): that goes through INPUT, which DOCKER-USER never sees. Its
+#    own chain, so re-running when Docker restarts adds no duplicates.
+ipt -N HP-INPUT 2>/dev/null || true
+ipt -F HP-INPUT
+ipt -A HP-INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A HP-INPUT -j DROP
+ipt -C INPUT -i docker0 -j HP-INPUT 2>/dev/null || ipt -I INPUT -i docker0 -j HP-INPUT
+
+ipt -N DOCKER-USER 2>/dev/null || true
+ipt -F DOCKER-USER
+# 1. Replies to connections already allowed (inbound SSH, allowed downloads).
+ipt -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+# 2. New SSH sessions from the internet to Cowrie (host 22 -> container 2222).
+ipt -A DOCKER-USER -o docker0 -p tcp --dport 2222 -m conntrack --ctstate NEW -j RETURN
+# 3. DNS, only to the Amazon resolver (otherwise wget can't resolve names).
+ipt -A DOCKER-USER -i docker0 -d ${vpc_dns} -p udp --dport 53 -j RETURN
+ipt -A DOCKER-USER -i docker0 -d ${vpc_dns} -p tcp --dport 53 -j RETURN
+# 4. Never: IMDS and link-local, private, shared, loopback, multicast, reserved.
+for net in 169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 \
+  100.64.0.0/10 127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
+  ipt -A DOCKER-USER -i docker0 -d "$net" -j DROP
+done
+# 5. Web out: at most ${cap_per_dst} new connections a minute to any one host,
+#    and ${cap_overall} a minute in total (the overall cap Cowrie can't do).
+web=(-i docker0 -p tcp -m multiport --dports "80,443" -m conntrack --ctstate NEW)
+ipt -A DOCKER-USER "$${web[@]}" -m hashlimit --hashlimit-name hp-per-dst \
+  --hashlimit-mode dstip --hashlimit-above ${cap_per_dst}/minute --hashlimit-burst ${cap_per_dst} -j DROP
+ipt -A DOCKER-USER "$${web[@]}" -m hashlimit --hashlimit-name hp-overall \
+  --hashlimit-above ${cap_overall}/minute --hashlimit-burst ${cap_overall} -j DROP
+ipt -A DOCKER-USER "$${web[@]}" -j RETURN
+# 6. Anything else a container starts (outbound 22, nc targets, other ports): drop.
+ipt -A DOCKER-USER -i docker0 -j DROP
+# 7. Traffic that isn't from or to a container: Docker's own rules decide.
+ipt -A DOCKER-USER -j RETURN
+echo "hp-firewall: DOCKER-USER rules applied"
+EOF
+chmod 0755 /usr/local/sbin/hp-firewall
+
+# --- Images (pulled by tag from the hub's ECR, never latest) -------------
+for attempt in 1 2 3 4 5; do
+  if aws ecr get-login-password --region us-east-1 |
+    docker login --username AWS --password-stdin "${ecr_registry}" &&
+    docker pull "${cowrie_image}" && docker pull "${fluent_bit_image}"; then
+    break
+  fi
+  [ "$attempt" -lt 5 ] || { echo "hp-boot: image pull failed, stopping"; exit 1; }
+  sleep 20
+done
+docker logout "${ecr_registry}"
+
+# --- Services -------------------------------------------------------------
+cat >/etc/systemd/system/hp-firewall.service <<'EOF'
+[Unit]
+Description=Honeypot firewall for containers (DOCKER-USER)
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hp-firewall
+
+[Install]
+WantedBy=docker.service
+EOF
+
+cat >/etc/systemd/system/hp-secrets.service <<'EOF'
+[Unit]
+Description=Fetch this sensor's persona and login rules (ADR-0004)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hp-secrets
+EOF
+
+# Cowrie: the same flags as sensor/compose.yaml. Starts only after the
+# firewall, and only if the secrets were fetched and checked.
+cat >/etc/systemd/system/hp-cowrie.service <<'EOF'
+[Unit]
+Description=Cowrie SSH honeypot (${sensor_code})
+After=docker.service hp-firewall.service hp-secrets.service
+Requires=docker.service hp-firewall.service hp-secrets.service
+PartOf=docker.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f hp-cowrie
+ExecStart=/usr/bin/docker run --rm --name hp-cowrie \
+  --cap-drop ALL --security-opt no-new-privileges:true --read-only \
+  --memory 384m --pids-limit 128 \
+  --publish 22:2222 \
+  --env-file /run/hp/persona.env \
+  --env COWRIE_HONEYPOT_SENSOR_NAME=${sensor_code} \
+  --volume hp-cowrie-log:/cowrie/cowrie-git/var/log/cowrie \
+  --volume hp-cowrie-lib:/cowrie/cowrie-git/var/lib/cowrie \
+  --volume /run/hp/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro \
+  ${cowrie_image}
+ExecStop=/usr/bin/docker stop hp-cowrie
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Fluent Bit: host network (IMDS hop limit 1 blocks bridge containers, which
+# is what keeps Cowrie away from the credentials), Cowrie's log read-only.
+# Needs Cowrie: Cowrie creates the log volume with its own owner, and with no
+# Cowrie there is nothing to ship.
+cat >/etc/systemd/system/hp-fluent-bit.service <<'EOF'
+[Unit]
+Description=Fluent Bit shipping Cowrie logs to the hub (${sensor_code})
+After=docker.service hp-cowrie.service
+Requires=docker.service hp-cowrie.service
+PartOf=docker.service
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f hp-fluent-bit
+ExecStart=/usr/bin/docker run --rm --name hp-fluent-bit \
+  --network host \
+  --cap-drop ALL --security-opt no-new-privileges:true --read-only \
+  --memory 128m --pids-limit 64 \
+  --env HP_RAW_BUCKET=${raw_bucket_name} \
+  --env HP_SENSOR=${sensor_code} \
+  --volume hp-cowrie-log:/var/log/cowrie:ro \
+  --volume hp-fluent-bit-state:/fluent-bit/state \
+  ${fluent_bit_image}
+ExecStop=/usr/bin/docker stop hp-fluent-bit
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Rotated Cowrie logs (cowrie.json.YYYY-MM-DD) are shipped within minutes;
+# keep ${prune_days} days on disk, then delete them.
+cat >/etc/systemd/system/hp-prune.service <<'EOF'
+[Unit]
+Description=Delete shipped Cowrie logs older than ${prune_days} days
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /var/lib/docker/volumes/hp-cowrie-log/_data -maxdepth 1 -name cowrie.json.* -mmin +${prune_days * 1440} -delete
+EOF
+cat >/etc/systemd/system/hp-prune.timer <<'EOF'
+[Unit]
+Description=Daily prune of shipped Cowrie logs
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable hp-firewall.service hp-cowrie.service hp-fluent-bit.service hp-prune.timer
+systemctl start hp-firewall.service hp-prune.timer
+
+# Starting Fluent Bit pulls in Cowrie, which pulls in the secrets check.
+if systemctl start hp-fluent-bit.service; then
+  echo "hp-boot: done, sensor ${sensor_code} is live $(date -u +%FT%TZ)"
+else
+  echo "hp-boot: Cowrie NOT started (journalctl -u hp-secrets -u hp-cowrie says why)."
+  echo "hp-boot: store the secrets (ADR-0004), rerun the deploy, then reboot."
+  exit 1
+fi

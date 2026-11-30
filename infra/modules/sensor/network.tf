@@ -5,6 +5,17 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# Not every zone offers every instance type, and zone names map differently
+# in each account: pick a zone that has t3.micro here.
+data "aws_ec2_instance_type_offerings" "t3_micro" {
+  location_type = "availability-zone"
+
+  filter {
+    name   = "instance-type"
+    values = ["t3.micro"]
+  }
+}
+
 resource "aws_vpc" "this" {
   #checkov:skip=CKV2_AWS_11:VPC flow logs cost CloudWatch money; the sensor records every connection itself (Cowrie) and the SG allows only 22 in, 80/443 out
   cidr_block = var.vpc_cidr
@@ -28,9 +39,12 @@ resource "aws_internet_gateway" "this" {
 }
 
 resource "aws_subnet" "public" {
-  vpc_id            = aws_vpc.this.id
-  cidr_block        = var.vpc_cidr
-  availability_zone = data.aws_availability_zones.available.names[0]
+  vpc_id     = aws_vpc.this.id
+  cidr_block = var.vpc_cidr
+  availability_zone = sort(setintersection(
+    data.aws_availability_zones.available.names,
+    data.aws_ec2_instance_type_offerings.t3_micro.locations,
+  ))[0]
   # The sensor's only public address is its Elastic IP.
   map_public_ip_on_launch = false
 

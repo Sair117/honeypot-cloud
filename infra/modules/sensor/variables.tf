@@ -28,6 +28,16 @@ variable "repository_urls" {
   }
 }
 
+variable "image_tags" {
+  description = "Image name => tag, set by CI as TF_VAR_image_tags (ADR-0003), e.g. {\"cowrie\": \"tree-…\", \"fluent-bit\": \"tree-…\"}."
+  type        = map(string)
+
+  validation {
+    condition     = alltrue([for k in ["cowrie", "fluent-bit"] : can(regex("^tree-[0-9a-f]{12}$", lookup(var.image_tags, k, "")))])
+    error_message = "image_tags must map cowrie and fluent-bit to tree-<12 hex> tags (never latest)."
+  }
+}
+
 variable "vpc_cidr" {
   description = "CIDR of the sensor's own VPC. Each sensor has its own VPC, so the default is fine everywhere."
   type        = string
