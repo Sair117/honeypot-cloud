@@ -16,5 +16,6 @@ EC2 → the instance → **Connect** → **Session Manager**, or
 `aws ssm start-session --target <instance id> --region <region>`.
 
 **Planning:** only CI can plan this stack, in the PR check: `hp-plan` and
-`hp-deploy` trust CI alone. How a spoke owner plans from a laptop is still
-open (docs/conventions.md, Terraform).
+`hp-deploy` trust CI alone. CI's plan comment is the plan; locally, run
+`fmt`, `init -backend=false` and `validate` (docs/conventions.md, Spoke
+stacks).
