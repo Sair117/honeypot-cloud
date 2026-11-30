@@ -140,8 +140,9 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 |---|---|
 | 2 | Cowrie and Fluent Bit images: pinned versions, hardened config, persona *templates* |
 | 3 | Sensor Terraform module: VPC, SG, Elastic IP, IMDS hop limit 1, standard credit mode, Docker hardening, firewall rules, host keys generated at boot |
+| 3 | Raw S3 bucket in the hub (cross-account policy, versioning, lifecycle), **before** the sensors go live, so their first uploads land instead of failing and being quarantined |
 | 3 | Deploy the 3 sensors and pass the Day-3 proof tests |
-| 4 | Raw S3 bucket in the hub (cross-account policy, versioning, lifecycle), S3 → SQS + DLQ |
+| 4 | S3 → SQS + DLQ |
 | 4 | Log-replay script and synthetic-attack script (unblocks Member 2) |
 | 6 | Parser Lambda: lines handled separately, one item per event, safe to run twice, geo, the gate, the stale-session sweeper |
 | 9 | Glue table with partition projection, saved Athena queries |
