@@ -129,7 +129,8 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 
 **Images** ([ADR-0003](adr/0003-container-images-scan-before-credentials.md)):
 - **The scan blocks** HIGH and CRITICAL vulnerabilities that have a fix, and
-  secrets baked into an image. If the finding really doesn't affect us, add it
+  secrets baked into an image. **Unfixed ones are listed but don't block**
+  (`--ignore-unfixed`): there's nothing to upgrade to yet. If the finding really doesn't affect us, add it
   to `.trivyignore`, with a reason and an `exp:` date, in the PR.
 - **Each image's tag is `tree-<hash of its folder>`.** Unchanged folder, same
   tag, nothing pushed. Its ECR repository is `hp-<folder>`, created in
