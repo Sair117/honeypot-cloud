@@ -64,7 +64,7 @@ through an approval-gated CI/CD pipeline.
 bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC + CI roles. Applied by @Sair117 only.
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
-sensor/                    Day 2: Cowrie image, hardened config, persona templates (see sensor/README.md)
+sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
 ```
 
 More folders (`infra/`, `services/`, `deploy/`, `scripts/`,

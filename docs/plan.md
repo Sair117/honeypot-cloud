@@ -140,8 +140,9 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 |---|---|
 | 2 | Cowrie and Fluent Bit images: pinned versions, hardened config, persona *templates* |
 | 3 | Sensor Terraform module: VPC, SG, Elastic IP, IMDS hop limit 1, standard credit mode, Docker hardening, firewall rules, host keys generated at boot |
+| 3 | Raw S3 bucket in the hub (cross-account policy, versioning, lifecycle), **before** the sensors go live, so their first uploads land instead of failing and being quarantined |
 | 3 | Deploy the 3 sensors and pass the Day-3 proof tests |
-| 4 | Raw S3 bucket in the hub (cross-account policy, versioning, lifecycle), S3 → SQS + DLQ |
+| 4 | S3 → SQS + DLQ |
 | 4 | Log-replay script and synthetic-attack script (unblocks Member 2) |
 | 6 | Parser Lambda: lines handled separately, one item per event, safe to run twice, geo, the gate, the stale-session sweeper |
 | 9 | Glue table with partition projection, saved Athena queries |
@@ -275,5 +276,5 @@ only launch free-tier-eligible instance types.
 | Date | Done |
 |---|---|
 | 2026-11-29 (Day 1) | Repo public, teammates invited. `docs/conventions.md` written. `bootstrap/hub` applied: state bucket live (versioned, encrypted, TLS-only, native locking) with its own state migrated in. `hp-team` role created; it trusts Member 2's account so far, and Member 1's account will be added once the ID is sent. GitHub: `protect-main` ruleset (PR + 1 approval, squash only, linear history), secret scanning with push protection, Dependabot alerts. Data contract drafted for the Day 1 meeting. Q1 decided (B: Member 1, C: Member 2), and Member 1's data contract points are settled. |
-| Day 2 (M1; done early, on 2026-11-29) | Cowrie sensor image: `cowrie/cowrie:3.1.8` pinned by digest, hardened `cowrie.cfg` (10 MB download/SFTP/SCP cap, `ttylog_min_free`, nc blocked, wget/curl 3 per 60 s per host, AES-CTR/SHA-2 only, Telnet and forward relays off), persona and `userdb.txt` templates with fake values only. Tested locally: login, event types, proof test 5 (banner matches `ssh -V`). Fluent Bit image is a separate PR. |
+| Day 2 (M1; done early, on 2026-11-29) | Cowrie sensor image: `cowrie/cowrie:3.1.8` pinned by digest, hardened `cowrie.cfg` (10 MB download/SFTP/SCP cap, `ttylog_min_free`, nc blocked, wget/curl 3 per 60 s per host, AES-CTR/SHA-2 only, Telnet and forward relays off), persona and `userdb.txt` templates with fake values only. Tested locally: login, event types, proof test 5 (banner matches `ssh -V`). Fluent Bit image: `fluent/fluent-bit:5.2.1` pinned by digest, non-root, YAML config, tail → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz` as raw `{"log": ...}` lines, offsets DB and filesystem buffer, read-only log mount. Tested locally: records wrapped as `{"log": ...}`, proof test 3 (100 KB line skipped, next line delivered), restart neither loses nor repeats lines. |
 | Day 2 (M3, on 2026-11-29) | Data contract draft merged (PR #1; section 10 still to agree). GitHub OIDC provider, `gha-plan` and `gha-apply` applied in the hub (PR #2); guardrails checked with the IAM policy simulator. `hp-team` trusts both spoke accounts and also accepts Identity Center sign-ins (PR #3). `bootstrap/member-account` (`hp-plan`, `hp-deploy`) ready for the spoke owners to apply (B: us-east-1, eu-west-1; C: ap-south-1). |

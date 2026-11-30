@@ -1,0 +1,84 @@
+# Fluent Bit 5.2.1 config for a sensor: tail Cowrie's JSON log -> hub raw bucket.
+#
+# YAML format: the classic .conf format "will be deprecated at the end of
+# 2026" (Fluent Bit docs, classic mode).
+#
+# Set at run time (Day 3 Terraform module); no values in git:
+#   HP_SENSOR      region code: use1, euw1 or aps1
+#   HP_RAW_BUCKET  the hub's raw bucket name
+#
+# Credentials: none in this file. Fluent Bit uses the sensor's instance role
+# through IMDS. On Day 3 this container runs with HOST networking: IMDS hop
+# limit 1 means a container on the Docker bridge (one extra hop) can't reach
+# IMDS. That limit is exactly what keeps Cowrie away from the instance
+# credentials, so Fluent Bit must sit on the host network instead.
+
+service:
+  flush: 1
+  log_level: info
+  # No config reload by signal, no HTTP server: nothing to talk to.
+  hot_reload: off
+  http_server: off
+  # Filesystem buffer: records survive a Fluent Bit or host restart.
+  storage.path: /fluent-bit/state/buffer
+  storage.sync: normal
+  storage.checksum: on
+
+pipeline:
+  inputs:
+    - name: tail
+      tag: cowrie
+      # cowrie.json plus its rotated copies (Cowrie renames it to
+      # cowrie.json.YYYY-MM-DD at midnight UTC). Files are tracked by inode,
+      # so a rotated file is never read twice.
+      path: /var/log/cowrie/cowrie.json*
+      # Offsets DB: after a restart, carry on where we stopped.
+      db: /fluent-bit/state/tail.db
+      db.locking: true
+      # A file with no saved offset is read from its first line (at start
+      # and when found later), so nothing written before we noticed it is lost.
+      read_from_head: true
+      read_newly_discovered_files_from_head: true
+      refresh_interval: 10
+      rotate_wait: 30
+      # NO parser: each line goes out untouched as {"log": "<line>"}
+      # (data-contract.md section 3). The sensor never parses attacker JSON.
+      # A line longer than buffer_max_size (64 KB, below proof test 3's
+      # 100 KB) is skipped; the file keeps being read.
+      buffer_chunk_size: 32k
+      buffer_max_size: 64k
+      skip_long_lines: on
+      storage.type: filesystem
+
+  outputs:
+    - name: s3
+      match: cowrie
+      bucket: ${HP_RAW_BUCKET}
+      region: us-east-1
+      # Must start with "/": the plugin requires it, and the request path is
+      # /<bucket><key>, so the object key itself is raw/<sensor>/....
+      # Date and time are UTC, from the first record in the upload.
+      # $UUID becomes 8 random alphanumeric characters.
+      #   -> raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz
+      s3_key_format: /raw/${HP_SENSOR}/%Y-%m-%d/%H%M%S-$UUID.jsonl.gz
+      compression: gzip
+      # Small files, uploaded about every minute (plan.md, step 2 "Ship").
+      use_put_object: on
+      total_file_size: 5M
+      upload_timeout: 1m
+      # The plugin's own upload buffer, on the state volume (root fs is
+      # read-only), capped so it can't fill the disk.
+      store_dir: /fluent-bit/state/s3
+      store_dir_limit_size: 256M
+      # Retries: the default is 5 (out_s3 s3.h MAX_UPLOAD_ERRORS), with a
+      # 2 s x n backoff, so a chunk gives up after about a minute, is
+      # quarantined and never re-sent. 100 retries ride out about 3 h of
+      # S3/network trouble. "no_limits" doesn't help: s3.c caps it back to 5.
+      retry_limit: 100
+      # Chunks that still fail are quarantined; cap that too, so it can't
+      # fill the disk (the default 0 means unlimited).
+      quarantine_dir_limit_size: 256M
+      # Keep each record exactly {"log": ...}: no added date key.
+      # log_key is deliberately NOT set: it would send bare lines and break
+      # the wrapper.
+      json_date_key: false

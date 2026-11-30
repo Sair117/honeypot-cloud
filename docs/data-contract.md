@@ -75,6 +75,12 @@ raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz
   the key prefix is enforced by IAM, but the log content isn't.
 - The `<sensor>/<day>` layout lets the Glue table use partition projection, so
   no crawler is needed.
+- `<YYYY-MM-DD>` and `<HHMMSS>` are UTC, taken from the **first line in that
+  upload**, not from each event, so an upload that spans midnight sits under
+  the earlier day. Use the key's day only for partitions; the parser uses each
+  event's own `timestamp`.
+- `<uuid>` is 8 random letters and digits (Fluent Bit's `$UUID`), not a
+  standard UUID. Treat it as an opaque string.
 
 **Content:** gzip-compressed JSON Lines. Fluent Bit does **not** parse
 Cowrie's output on the sensor; it wraps each line as a string:
