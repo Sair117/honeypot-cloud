@@ -60,13 +60,27 @@ Cowrie reads `COWRIE_<SECTION>_<OPTION>` env vars (uppercased) before its
 config files, so the persona never has to be written into a file in the
 image.
 
-**Two things fail open if they're missing, so Day 3 must make them
-mandatory:**
-- **`userdb.txt` missing:** Cowrie falls back to its bundled example, which
-  accepts almost any login. `compose.yaml` refuses to start without the file.
-- **A persona variable missing:** Cowrie uses its public default, a known
-  honeypot fingerprint. Its default banner and `ssh -V` string don't even
-  match each other, which fails proof test 5.
+**Fail closed.** On its own, Cowrie fails open: without `userdb.txt` it
+accepts almost any login, and a missing persona variable falls back to a
+public honeypot default. So both are mandatory:
+- **Locally:** `compose.yaml` refuses to start without `cowrie/userdb.txt`.
+- **On a sensor:** `hp-secrets` (in the [sensor module](../infra/modules/sensor/README.md))
+  fetches both from Parameter Store at every start and refuses to start
+  Cowrie if either is missing, empty or incomplete, or if the login rules
+  accept any password for any user. It logs why.
+
+### On a sensor (production run flags)
+
+The sensor module runs the same images with the same hardening as
+`compose.yaml`, as systemd units:
+
+| Container | Flags |
+|---|---|
+| `hp-cowrie` | `--cap-drop ALL --security-opt no-new-privileges:true --read-only --memory 384m --pids-limit 128 --publish 22:2222 --env-file /run/hp/persona.env --env COWRIE_HONEYPOT_SENSOR_NAME=<code>`, volumes `hp-cowrie-log` and `hp-cowrie-lib` (its `var/` paths), `/run/hp/userdb.txt` read-only |
+| `hp-fluent-bit` | `--network host`, the same hardening, `--memory 128m --pids-limit 64`, `HP_RAW_BUCKET` and `HP_SENSOR` set, `hp-cowrie-log` mounted **read-only**, state on `hp-fluent-bit-state` |
+
+The Docker socket is never mounted. Rotated `cowrie.json.YYYY-MM-DD` files
+are deleted by a daily timer once they're 3 days old (shipped long before).
 
 ## Test locally (PowerShell, from `sensor/`)
 
@@ -137,9 +151,10 @@ Remove-Item -Recurse -Force .local-test
 | Downloads capped at 10 MB; SFTP/SCP under the same caps | `download_limit_size` (Cowrie applies it to wget, curl, SFTP and SCP) |
 | `ttylog_min_free` about 1 GB | `ttylog_min_free = 1073741824` |
 | nc can't connect | `nc_rate_limit_requests = 0` (no on/off switch exists; a limit of 0 refuses every connection) |
-| wget/curl at 3 per 60 s | `*_rate_limit_requests = 3`, `*_rate_limit_window = 60`. **Per destination host only**; the overall cap is the Day 3 `DOCKER-USER` firewall |
+| wget/curl at 3 per 60 s | `*_rate_limit_requests = 3`, `*_rate_limit_window = 60` (per destination host). The host's `DOCKER-USER` firewall adds the **overall** cap: 20 new web connections a minute ([sensor module](../infra/modules/sensor/README.md)) |
 | `forward_redirect`, `forward_tunnel` off | `cowrie.cfg` `[ssh]` |
 | Telnet off | `cowrie.cfg` `[telnet]` |
-| `--cap-drop ALL`, `no-new-privileges`, `--read-only`, memory and pids limits, no Docker socket | `compose.yaml` now; the Day 3 module repeats them |
+| `--cap-drop ALL`, `no-new-privileges`, `--read-only`, memory and pids limits, no Docker socket | `compose.yaml` locally; the sensor module's systemd units on a sensor |
+| Log rotation, swap file, `dnf upgrade` at boot; `DOCKER-USER` blocks IMDS and private ranges, caps 80/443; IMDS hop limit 1 | [`infra/modules/sensor`](../infra/modules/sensor/README.md) (boot script and EC2 settings) |
 | Custom `userdb.txt` | `cowrie/userdb.txt.example` (format), real file injected at deploy |
 | Fluent Bit ≥ 4.2 with `skip_long_lines` and a read-only log mount | `fluent-bit/` (5.2.1, `buffer_max_size: 64k`), `compose.yaml` (`cowrie-log:...:ro`) |
