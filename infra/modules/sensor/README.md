@@ -49,7 +49,7 @@ replaces the instance (`user_data_replace_on_change`).
 
 | Control (plan.md, Security controls / Member 1 Day 3) | Where |
 |---|---|
-| VPC, public subnet, IGW; no NAT Gateway, no VPC endpoints | `network.tf` |
+| VPC, public subnet (in a zone that offers t3.micro), IGW; no NAT Gateway, no VPC endpoints | `network.tf` |
 | SG: inbound 22 only, outbound 80/443 only; no admin SSH | `network.tf` (`aws_security_group.this` + rules) |
 | Elastic IP | `network.tf` (`aws_eip.this`, on the network card before boot) |
 | Credentials work only from the sensor's own EIP | `iam.tf` (`aws:SourceIp` on every statement) |
@@ -60,7 +60,7 @@ replaces the instance (`user_data_replace_on_change`).
 | Encrypted root volume | `ec2.tf` (`root_block_device`) |
 | `dnf upgrade` at boot, swap file, Docker log rotation | `boot.sh.tftpl` (Host, Docker) |
 | `--cap-drop ALL`, `no-new-privileges`, `--read-only`, memory/pids limits, no Docker socket | `boot.sh.tftpl` (`hp-cowrie`, `hp-fluent-bit` units) |
-| `DOCKER-USER` blocks IMDS and private ranges; per-destination and overall caps on 80/443 | `boot.sh.tftpl` (`hp-firewall`) |
+| `DOCKER-USER` blocks IMDS and private ranges; per-destination and overall caps on 80/443; containers can't reach the host (`HP-INPUT`) | `boot.sh.tftpl` (`hp-firewall`) |
 | Host keys generated at boot | Cowrie creates them on first start in `hp-cowrie-lib` (the image has none) |
 | Fluent Bit on the host network, read-only log mount | `boot.sh.tftpl` (`hp-fluent-bit` unit) |
 | Persona and login rules mandatory (fail closed) | `boot.sh.tftpl` (`hp-secrets`) |
@@ -72,12 +72,19 @@ replaces the instance (`user_data_replace_on_change`).
 Applied at boot and whenever Docker restarts (`hp-firewall.service`). It
 covers only container traffic; Fluent Bit is on the host network.
 
+0. Containers can't reach the host itself (its private IP, the `docker0`
+   gateway), only replies to connections the host started. That traffic goes
+   through `INPUT` (chain `HP-INPUT`), which `DOCKER-USER` never sees;
+   without it, Docker's helper on host port 22 would answer from inside.
 1. Replies to allowed connections pass (inbound SSH sessions, allowed downloads).
 2. New SSH sessions from the internet to Cowrie pass.
 3. DNS passes only to the Amazon resolver (VPC base + 2).
 4. IMDS, link-local, private, shared, loopback, multicast and reserved ranges: dropped.
 5. New web connections (80/443): at most 3 a minute to one host, 20 a minute in total.
 6. Anything else a container starts (outbound 22, nc's targets, other ports): dropped.
+
+**Proof test 1** must also show the host's private IP and the `docker0`
+gateway as unreachable from inside the Cowrie container.
 
 The security group still blocks everything but 80/443 out, but it doesn't
 filter Amazon's link-local services (DNS, NTP, IMDS). Rules 3 and 4 decide

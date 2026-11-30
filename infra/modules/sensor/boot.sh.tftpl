@@ -11,16 +11,21 @@ set -euo pipefail
 exec > >(tee -a /var/log/hp-boot.log) 2>&1
 echo "hp-boot: start $(date -u +%FT%TZ)"
 
-# Wait for the internet (the Elastic IP is attached before boot).
+# Wait for the internet (the Elastic IP is attached before boot). Any HTTP
+# answer proves it works: ECR's endpoint answers 404, so no curl -f.
 for _ in $(seq 1 30); do
-  if curl -sf -o /dev/null --max-time 5 https://ecr.us-east-1.amazonaws.com/; then break; fi
+  if curl -s -o /dev/null --max-time 5 https://ecr.us-east-1.amazonaws.com/; then break; fi
   sleep 5
 done
 
 # --- Host ---------------------------------------------------------------
 # Latest security updates (AL2023 pins repositories to a release; "latest"
 # moves to the newest one).
-dnf -y upgrade --releasever=latest
+for attempt in 1 2 3; do
+  dnf -y upgrade --releasever=latest && break
+  [ "$attempt" -lt 3 ] || { echo "hp-boot: dnf upgrade failed, stopping"; exit 1; }
+  sleep 30
+done
 
 # 1 GiB swap, so a memory spike slows the t3.micro down instead of killing it.
 if [ ! -f /swapfile ]; then
@@ -109,13 +114,24 @@ EOF
 chmod 0755 /usr/local/sbin/hp-secrets
 
 # --- Firewall for containers (DOCKER-USER) -------------------------------
-# Docker sends container traffic through the DOCKER-USER chain first. Fluent
-# Bit uses the host network, so none of this touches it. Re-applied whenever
+# Docker sends forwarded container traffic through the DOCKER-USER chain
+# first; traffic from a container to the host itself goes through INPUT
+# (HP-INPUT below). Fluent Bit uses the host network, so none of this touches
+# it. Re-applied whenever
 # Docker (re)starts, because Docker rebuilds its chains.
 cat >/usr/local/sbin/hp-firewall <<'EOF'
 #!/bin/bash
 set -euo pipefail
 ipt() { iptables -w "$@"; }
+# 0. Containers can't reach the host itself (its private IP, the docker0
+#    gateway): that goes through INPUT, which DOCKER-USER never sees. Its
+#    own chain, so re-running when Docker restarts adds no duplicates.
+ipt -N HP-INPUT 2>/dev/null || true
+ipt -F HP-INPUT
+ipt -A HP-INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A HP-INPUT -j DROP
+ipt -C INPUT -i docker0 -j HP-INPUT 2>/dev/null || ipt -I INPUT -i docker0 -j HP-INPUT
+
 ipt -N DOCKER-USER 2>/dev/null || true
 ipt -F DOCKER-USER
 # 1. Replies to connections already allowed (inbound SSH, allowed downloads).

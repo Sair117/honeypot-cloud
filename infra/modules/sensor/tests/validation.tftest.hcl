@@ -1,7 +1,10 @@
 # Input validation only: plan with mocked AWS, never touches an account.
 mock_provider "aws" {
   mock_data "aws_availability_zones" {
-    defaults = { names = ["us-east-1a"] }
+    defaults = { names = ["us-east-1a", "us-east-1e"] }
+  }
+  mock_data "aws_ec2_instance_type_offerings" {
+    defaults = { locations = ["us-east-1a"] }
   }
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{}" }
@@ -46,5 +49,21 @@ run "boot_script_has_no_secrets" {
   assert {
     condition     = strcontains(aws_instance.this.user_data, "/hp/sensor/use1/") && !strcontains(aws_instance.this.user_data, "COWRIE_HONEYPOT_HOSTNAME=")
     error_message = "The boot script must name the sensor's parameters, and contain no persona values."
+  }
+}
+
+run "subnet_in_a_zone_with_t3_micro" {
+  command = plan
+  assert {
+    condition     = aws_subnet.public.availability_zone == "us-east-1a"
+    error_message = "The subnet must be in a zone that offers t3.micro (us-east-1e doesn't, in this mock)."
+  }
+}
+
+run "user_data_under_16kb" {
+  command = plan
+  assert {
+    condition     = length(aws_instance.this.user_data) < 16384
+    error_message = "EC2 user data is limited to 16 KB."
   }
 }
