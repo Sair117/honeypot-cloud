@@ -1,0 +1,50 @@
+# LAPTOP TEST ONLY: the same tail input as fluent-bit.yaml, printed to stdout
+# instead of sent to S3. Keep the tail options in step with fluent-bit.yaml.
+
+service:
+  flush: 1
+  log_level: info
+  hot_reload: off
+  http_server: off
+  storage.path: /fluent-bit/state/buffer
+  storage.sync: normal
+  storage.checksum: on
+
+pipeline:
+  inputs:
+    - name: tail
+      tag: cowrie
+      path: /var/log/cowrie/cowrie.json*
+      db: /fluent-bit/state/tail.db
+      db.locking: true
+      read_from_head: true
+      read_newly_discovered_files_from_head: true
+      refresh_interval: 10
+      rotate_wait: 30
+      buffer_chunk_size: 32k
+      buffer_max_size: 64k
+      skip_long_lines: on
+      storage.type: filesystem
+
+    # Proof test 3 only: same options, on a file we can append made-up lines
+    # to (sensor/.local-test/, gitignored, mounted read-only).
+    - name: tail
+      tag: prooftest
+      path: /fluent-bit/test/*.log
+      db: /fluent-bit/state/tail-test.db
+      db.locking: true
+      read_from_head: true
+      read_newly_discovered_files_from_head: true
+      refresh_interval: 10
+      rotate_wait: 30
+      buffer_chunk_size: 32k
+      buffer_max_size: 64k
+      skip_long_lines: on
+      storage.type: filesystem
+
+  outputs:
+    - name: stdout
+      match: "*"
+      # One JSON object per line, no added date key: exactly what S3 gets.
+      format: json_lines
+      json_date_key: false

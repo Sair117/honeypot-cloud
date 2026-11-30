@@ -19,7 +19,24 @@ Day 3; until then, test everything here on your laptop.
 | `cowrie/cowrie.cfg` | Only the settings we change, each with the reason and the plan.md control it implements. No persona values |
 | `cowrie/userdb.txt.example` | The login-rules format, with fake pairs. The real `userdb.txt` is a secret (gitignored) |
 | `persona/persona.env.example` | The persona env var **names**, with obvious placeholder values. The real `persona.env` is a secret (gitignored) |
-| `compose.yaml` | **Local test only.** Same hardening flags as production, port bound to `127.0.0.1` |
+| `fluent-bit/Dockerfile` | `fluent/fluent-bit:5.2.1`, pinned by digest, plus our configs. Runs as uid 65534, not root |
+| `fluent-bit/fluent-bit.yaml` | Production: tail `cowrie.json*` → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz`, gzip, about every minute. Bucket and sensor code come from env vars |
+| `fluent-bit/fluent-bit.local.yaml` | Laptop: the same tail input, printed to stdout. No AWS |
+| `compose.yaml` | **Local test only.** Same hardening flags as production, port bound to `127.0.0.1`, Fluent Bit with no network |
+
+### How a log line travels
+
+Cowrie writes one JSON event per line to `cowrie.json`. Fluent Bit tails it
+**without parsing** and wraps each line as `{"log": "<the raw line>"}`
+([data contract](../docs/data-contract.md) section 3), so the sensor never
+parses attacker-controlled JSON. Lines over 64 KB are skipped, not fatal.
+An offsets DB and a filesystem buffer on the `fluent-bit-state` volume mean
+a restart neither loses nor re-sends lines. Fluent Bit mounts Cowrie's log
+volume **read-only**.
+
+On Day 3, Fluent Bit runs with **host networking** and uses the instance
+role through IMDS. IMDS hop limit 1 blocks containers on the Docker bridge,
+which is what keeps Cowrie away from the instance credentials.
 
 ### Where the private values come from
 
@@ -76,10 +93,30 @@ jq -r .eventid $env:TEMP\cowrie.json
 # or: python -I -c "import json,sys;[print(json.loads(l)['eventid']) for l in open(sys.argv[1],encoding='utf-8')]" $env:TEMP\cowrie.json
 ```
 
+**Fluent Bit output** (each Cowrie line arrives wrapped as `{"log": ...}`).
+Print the structure, not the lines:
+
+```powershell
+docker compose logs fluent-bit --no-log-prefix | Select-String '^\{' | ForEach-Object { ($_.Line | ConvertFrom-Json).PSObject.Properties.Name -join ',' }
+# every line prints: log
+```
+
+**Proof test 3** (a 100 KB line doesn't stop Fluent Bit). Made-up text
+only, in the gitignored `.local-test/` folder:
+
+```powershell
+New-Item -ItemType Directory -Force .local-test | Out-Null
+python -c "f=open('.local-test/proof3.log','a',newline='\n'); f.write('X'*102400+'\n'); f.write('PROOF3-AFTER normal line\n')"
+Start-Sleep 15
+docker compose logs fluent-bit --no-log-prefix | Select-String 'PROOF3-AFTER|Skipping long lines'
+# expect: the "Skipping long lines" warning AND the PROOF3-AFTER record
+```
+
 Clean up (also deletes the test logs and downloads):
 
 ```powershell
 docker compose down -v
+Remove-Item -Recurse -Force .local-test
 ```
 
 ## How each plan.md control is implemented
@@ -95,3 +132,4 @@ docker compose down -v
 | Telnet off | `cowrie.cfg` `[telnet]` |
 | `--cap-drop ALL`, `no-new-privileges`, `--read-only`, memory and pids limits, no Docker socket | `compose.yaml` now; the Day 3 module repeats them |
 | Custom `userdb.txt` | `cowrie/userdb.txt.example` (format), real file injected at deploy |
+| Fluent Bit ≥ 4.2 with `skip_long_lines` and a read-only log mount | `fluent-bit/` (5.2.1, `buffer_max_size: 64k`), `compose.yaml` (`cowrie-log:...:ro`) |

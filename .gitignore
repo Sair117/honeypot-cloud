@@ -50,6 +50,8 @@ kubeconfig
 # *.example files are committed.
 sensor/cowrie/userdb.txt
 sensor/persona/persona.env
+# Local Fluent Bit proof-test files (made-up lines)
+sensor/.local-test/
 
 # ---------------------------------------------------------------
 # Python (Lambdas, FastAPI)
