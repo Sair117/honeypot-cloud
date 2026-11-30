@@ -38,7 +38,9 @@ terraform apply
 ```
 
 Then send `terraform output` to @Sair117 **privately** (it contains your
-account ID). The ARNs become GitHub secrets that CI uses.
+account ID). It confirms the roles exist. Your account ID becomes the
+`SPOKE_B_ACCOUNT_ID` or `SPOKE_C_ACCOUNT_ID` GitHub secret, and CI builds the
+role ARNs from it.
 
 ## State is kept on your laptop (an exception)
 

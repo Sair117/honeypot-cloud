@@ -14,11 +14,11 @@ output "hp_team_switch_role_url" {
 }
 
 output "gha_plan_role_arn" {
-  description = "Store as GitHub Actions secret AWS_PLAN_ROLE_ARN (a secret, so the account ID is masked in public logs)."
+  description = "CI builds this ARN from the HUB_ACCOUNT_ID secret (.github/workflows/terraform.yml)."
   value       = aws_iam_role.gha_plan.arn
 }
 
 output "gha_apply_role_arn" {
-  description = "Store as GitHub Environment `prod` secret AWS_APPLY_ROLE_ARN."
+  description = "CI builds this ARN from the HUB_ACCOUNT_ID secret; only jobs in the `prod` environment can use it."
   value       = aws_iam_role.gha_apply.arn
 }

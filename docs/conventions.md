@@ -113,6 +113,57 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
 - **Checkov:** every skip needs a written reason, on the line itself:
   `#checkov:skip=CKV_AWS_144:State is tiny and versioned; cross-region replication isn't worth the cost`
 
+### How changes reach AWS
+
+[`.github/workflows/terraform.yml`](../.github/workflows/terraform.yml) runs
+every stack under `infra/live/` (any folder with a `backend.tf`):
+
+| When | Job | Logs in as | What it does |
+|---|---|---|---|
+| A PR touches `infra/` | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
+| Merge to `main` | `apply` | `gha-apply` | Waits until a reviewer approves the `prod` deployment, then plans and applies every stack. Stops at the first failure |
+
+- **Before you approve a deployment,** read the PR's plan comment. The apply
+  plans again from `main`, so it matches the PR as long as the PR was up to
+  date with `main`.
+- **Comments and logs show resource names, never values.** The repo is
+  public: account IDs and IPs are hidden, and raw Terraform output is never
+  printed. For the full plan of a hub stack, run `terraform plan` locally
+  through `hp-team`.
+- **Order:** stacks run in alphabetical path order, so `infra/live/hub/...`
+  runs before `infra/live/spoke-*/...`. If a stack reads another stack's
+  outputs, the one it reads must sort first.
+
+**What a stack needs so CI can run it:**
+- A `backend.tf` whose state key is the stack's path (see the table above).
+- A committed `.terraform.lock.hcl` with hashes for CI's platform. CI runs
+  `init -lockfile=readonly`, so create it with:
+  `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=darwin_amd64 -platform=windows_amd64`
+- Account IDs come in as variables, never from files. CI sets these, and
+  Terraform ignores any your stack doesn't declare:
+
+  | Variable | Value in CI |
+  |---|---|
+  | `hub_account_id` | Account A |
+  | `spoke_b_account_id`, `spoke_c_account_id` | Accounts B and C |
+  | `spoke_role_name` | `hp-plan` in PR checks, `hp-deploy` when applying |
+
+- **Spoke stacks** (sensors in B or C) keep their state in the hub like every
+  other stack. Their provider steps into the spoke account:
+
+  ```hcl
+  provider "aws" {
+    region              = "eu-west-1"
+    allowed_account_ids = [var.spoke_b_account_id]
+    assume_role {
+      role_arn = "arn:aws:iam::${var.spoke_b_account_id}:role/${var.spoke_role_name}"
+    }
+  }
+  ```
+
+  How a spoke owner plans their stack from a laptop gets settled with the
+  first spoke stack (Day 3): `hp-plan` and `hp-deploy` only trust CI.
+
 ## Names and tags
 
 **Resource names:** `hp-<component>[-<qualifier>]`, lowercase, hyphens.
@@ -171,7 +222,7 @@ shows what each part of the system costs.
 |---|---|
 | API keys used by Lambdas | Parameter Store `SecureString` under `/hp/...` |
 | Persona values, canary tokens | GitHub Environment secrets, injected by CI |
-| Account IDs for CI | GitHub Actions variables |
+| Account IDs for CI | GitHub Actions **secrets** `HUB_ACCOUNT_ID`, `SPOKE_B_ACCOUNT_ID`, `SPOKE_C_ACCOUNT_ID` (secrets, not variables: GitHub hides secrets in the public logs). CI builds the role ARNs from them |
 | Account IDs for local bootstrap | `*.secret.auto.tfvars` (gitignored; copy the `.example` file) |
 
 GitHub secret scanning with push protection is on. If it blocks your push,

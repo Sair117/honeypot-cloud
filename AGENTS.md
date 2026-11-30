@@ -65,8 +65,8 @@ bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC +
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
+.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply). See docs/conventions.md
 ```
 
-More folders (`infra/`, `services/`, `deploy/`, `scripts/`,
-`.github/workflows/`) arrive as the schedule reaches them. See
-[conventions](docs/conventions.md#repository-layout).
+More folders (`infra/`, `services/`, `deploy/`, `scripts/`) arrive as the
+schedule reaches them. See [conventions](docs/conventions.md#repository-layout).
