@@ -1,6 +1,6 @@
 # 3. Container images: build and scan with no credentials, push with a push-only role, tag by content
 
-- **Status:** Proposed
+- **Status:** Accepted (PR #9, 2026-11-30)
 - **Date:** 2026-11-30
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
@@ -82,6 +82,11 @@ git's hash of the image's folder.
   `ecr:GetAuthorizationToken` plus pull rights on the hub's repositories (the
   Day 3 sensor module).
 - **When a merge changes both an image and the stack that runs it,** the
-  images job pushes first and the apply job waits for it.
+  images job pushes first and the apply job waits for it. If an image is
+  blocked, the apply skips only the stacks that run images (those using
+  `var.image_tags`), so one blocked image doesn't hold up unrelated deploys.
+- **PRs scan only the images they change** (all of them if `.trivyignore` or
+  the image script changes), so a new CVE in one image doesn't turn every
+  other PR red. On `main`, only images missing from ECR are built.
 - **Trivy downloads its vulnerability database on every run.** If that fails,
   the scan fails, and so does the job (it fails closed).

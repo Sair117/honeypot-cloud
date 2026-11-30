@@ -115,13 +115,28 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
 
 ### How changes reach AWS
 
-[`.github/workflows/terraform.yml`](../.github/workflows/terraform.yml) runs
-every stack under `infra/live/` (any folder with a `backend.tf`):
+[`.github/workflows/terraform.yml`](../.github/workflows/terraform.yml) builds
+every image (any folder with a `Dockerfile` directly under `sensor/` or
+`services/`) and runs every stack under `infra/live/` (any folder with a
+`backend.tf`):
 
 | When | Job | Logs in as | What it does |
 |---|---|---|---|
-| A PR touches `infra/` | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
-| Merge to `main` | `apply` | `gha-apply` | Waits until a reviewer approves the `prod` deployment, then plans and applies every stack. Stops at the first failure |
+| A PR touches `infra/`, `sensor/` or `services/` | `images-check` | Nothing | Builds and scans (Trivy) the images the PR changes, or all of them if `.trivyignore` or the image script changed |
+| | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
+| Merge to `main` | `images-plan`, `images-push` | `gha-images`; the build and scan run before it logs in | Lists images whose tag isn't in ECR yet, builds and scans those, then pushes them |
+| | `apply` | `gha-apply` | Waits for the image jobs, then for a reviewer to approve the `prod` deployment. Then plans and applies every stack, stopping at the first failure. If the images weren't pushed, it skips the stacks that run images (they use `var.image_tags`) and fails, but the other stacks still deploy |
+
+**Images** ([ADR-0003](adr/0003-container-images-scan-before-credentials.md)):
+- **The scan blocks** HIGH and CRITICAL vulnerabilities that have a fix, and
+  secrets baked into an image. If the finding really doesn't affect us, add it
+  to `.trivyignore`, with a reason and an `exp:` date, in the PR.
+- **Each image's tag is `tree-<hash of its folder>`.** Unchanged folder, same
+  tag, nothing pushed. Its ECR repository is `hp-<folder>`, created in
+  `infra/live/hub/ecr`.
+- **Stacks get the tags as `var.image_tags`,** for example
+  `var.image_tags["cowrie"]`. Declare it as `map(string)` if a stack runs an
+  image.
 
 - **Before you approve a deployment,** read the PR's plan comment. The apply
   plans again from `main`, so it matches the PR as long as the PR was up to
@@ -147,6 +162,7 @@ every stack under `infra/live/` (any folder with a `backend.tf`):
   | `hub_account_id` | Account A |
   | `spoke_b_account_id`, `spoke_c_account_id` | Accounts B and C |
   | `spoke_role_name` | `hp-plan` in PR checks, `hp-deploy` when applying |
+  | `image_tags` | `{"cowrie": "tree-…", "fluent-bit": "tree-…"}` |
 
 - **Spoke stacks** (sensors in B or C) keep their state in the hub like every
   other stack. Their provider steps into the spoke account:

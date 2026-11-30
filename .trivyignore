@@ -1,0 +1,10 @@
+# Exceptions to the image scan (ADR-0003, .github/scripts/images.sh).
+#
+# The scan blocks HIGH and CRITICAL vulnerabilities that have a fix. Add an
+# entry only when there's a real reason it doesn't affect us, and always with
+# an expiry date, so it gets looked at again:
+#
+#   # <image>: <why it doesn't affect us>. Added by @<handle> in #<PR>.
+#   CVE-2026-12345 exp:2026-12-31
+#
+# Every entry is reviewed in its PR. No entries yet.
