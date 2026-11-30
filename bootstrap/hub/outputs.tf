@@ -3,6 +3,11 @@ output "state_bucket_name" {
   value       = aws_s3_bucket.tfstate.bucket
 }
 
+output "gha_images_role_arn" {
+  description = "CI builds this ARN from the HUB_ACCOUNT_ID secret; only jobs on `main` can use it."
+  value       = aws_iam_role.gha_images.arn
+}
+
 output "hp_team_role_arn" {
   description = "Teammates use this in their CLI profile (role_arn)."
   value       = aws_iam_role.hp_team.arn

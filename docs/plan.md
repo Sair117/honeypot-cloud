@@ -48,6 +48,7 @@ explain, and do attack patterns differ between geographic regions?
 | `hp-team` | A | Teammates' IAM users in B and C (with MFA) | Read everything, run `terraform plan` |
 | `gha-plan` | A | GitHub Actions, for PRs from this repo | Read-only, plus reading state |
 | `gha-apply` | A | GitHub Actions, from `main` after `prod` approval | Deploy to the hub |
+| `gha-images` | A | GitHub Actions, jobs on `main` | Push images to the project's ECR repositories, nothing else ([ADR-0003](adr/0003-container-images-scan-before-credentials.md)) |
 | `hp-plan` | B, C | `gha-plan` only | Read-only, for `terraform plan` |
 | `hp-deploy` | B, C | `gha-apply` only | Deploy the sensors |
 | Sensor instance role | B, C | The sensor | Put logs in its own S3 folder and pull images from ECR, only from its own Elastic IP |

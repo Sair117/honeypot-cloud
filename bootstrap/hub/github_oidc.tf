@@ -14,8 +14,9 @@ locals {
   github_sub_prefix = "repo:Sair117@153018151/honeypot-cloud@1474886765"
 
   # Who `sub` says is calling, for each kind of run.
-  sub_pull_request = "${local.github_sub_prefix}:pull_request"     # any PR into this repo
-  sub_prod_env     = "${local.github_sub_prefix}:environment:prod" # a job in the approval-gated `prod` environment
+  sub_pull_request = "${local.github_sub_prefix}:pull_request"        # any PR into this repo
+  sub_prod_env     = "${local.github_sub_prefix}:environment:prod"    # a job in the approval-gated `prod` environment
+  sub_main_branch  = "${local.github_sub_prefix}:ref:refs/heads/main" # a job on `main` with no environment
 }
 
 # Registers GitHub as an identity provider AWS will accept tokens from.
@@ -160,6 +161,7 @@ data "aws_iam_policy_document" "gha_apply_guardrails" {
       aws_iam_openid_connect_provider.github.arn,
       aws_iam_role.gha_plan.arn,
       "arn:aws:iam::${var.hub_account_id}:role/gha-apply",
+      aws_iam_role.gha_images.arn,
       aws_iam_role.hp_team.arn,
     ]
   }
@@ -196,4 +198,80 @@ resource "aws_iam_role_policy" "gha_apply_guardrails" {
   name   = "guardrails"
   role   = aws_iam_role.gha_apply.id
   policy = data.aws_iam_policy_document.gha_apply_guardrails.json
+}
+
+# ----------------------------------------------------------------------------
+# gha-images: pushes container images to ECR, from `main` only.
+# ----------------------------------------------------------------------------
+# Pushing an image changes nothing that runs. A sensor only switches to a new
+# image when a reviewed Terraform change, applied after approval, points it
+# there. So this role needs no approval gate, and in exchange it can do almost
+# nothing: push to the project's ECR repositories and read what's in them. It
+# can't create or delete repositories or images (Terraform does that). The
+# workflow builds and scans images *before* it logs in, so the build and the
+# scanner never run with AWS credentials. See ADR-0003.
+
+data "aws_iam_policy_document" "gha_images_trust" {
+  statement {
+    sid     = "GitHubMainBranchOnly"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    # Only jobs running on `main` (pushes and manual runs there), never PRs.
+    # A job inside an environment gets a different `sub`, so it can't use
+    # this role either.
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [local.sub_main_branch]
+    }
+  }
+}
+
+resource "aws_iam_role" "gha_images" {
+  name               = "gha-images"
+  description        = "GitHub Actions on main: push container images to the project's ECR repositories, nothing else"
+  assume_role_policy = data.aws_iam_policy_document.gha_images_trust.json
+}
+
+data "aws_iam_policy_document" "gha_images_push" {
+  # Logging in to ECR. This action has no resource-level permissions.
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  # Push, and read back (to skip an image that's already there). Only the
+  # project's repositories (hp-*), only in the hub's region.
+  statement {
+    sid = "PushToProjectRepos"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+      "ecr:PutImage",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:DescribeImages",
+    ]
+    resources = ["arn:aws:ecr:us-east-1:${var.hub_account_id}:repository/hp-*"]
+  }
+}
+
+resource "aws_iam_role_policy" "gha_images_push" {
+  name   = "ecr-push-project-repos"
+  role   = aws_iam_role.gha_images.id
+  policy = data.aws_iam_policy_document.gha_images_push.json
 }
