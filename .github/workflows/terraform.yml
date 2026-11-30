@@ -1,13 +1,17 @@
-# Terraform for infra/live/: plan on every PR, apply after merge with approval.
+# Images and Terraform: check everything on PRs, deploy after merge.
 #
-#   PR into main   -> `plan` job, as gha-plan (read-only). Comments on the PR
-#                     with which resources would change.
-#   merge to main  -> `apply` job, in the `prod` environment. Waits until a
-#                     reviewer approves, then plans and applies, as gha-apply.
+#   PR into main   -> `images-check`: build and scan every image (no AWS).
+#                  -> `plan`: as gha-plan (read-only), comment on the PR with
+#                     which resources would change.
+#   merge to main  -> `images-push`: build and scan again, then log in as
+#                     gha-images and push the new images to ECR.
+#                  -> `apply`: after images-push, in the `prod` environment.
+#                     Waits until a reviewer approves, then plans and applies,
+#                     as gha-apply.
 #
 # Logs in to AWS with OIDC, no stored keys (bootstrap/hub/github_oidc.tf,
-# ADR-0002). gha-plan trusts only PR runs of this repo; gha-apply trusts only
-# jobs in the `prod` environment.
+# ADR-0002, ADR-0003). gha-plan trusts only PR runs of this repo; gha-images
+# only jobs on main outside an environment; gha-apply only jobs in `prod`.
 #
 # This repo is public, so its logs are too. The script never prints raw
 # Terraform output (.github/scripts/terraform-stacks.sh), and account IDs come
@@ -22,14 +26,20 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      - "sensor/**"
+      - "services/**"
+      - ".trivyignore"
       - ".github/workflows/terraform.yml"
-      - ".github/scripts/terraform-stacks.sh"
+      - ".github/scripts/**"
   push:
     branches: [main]
     paths:
       - "infra/**"
+      - "sensor/**"
+      - "services/**"
+      - ".trivyignore"
       - ".github/workflows/terraform.yml"
-      - ".github/scripts/terraform-stacks.sh"
+      - ".github/scripts/**"
   # Re-run an apply by hand (still from main, still needs approval).
   workflow_dispatch:
 
@@ -47,6 +57,57 @@ env:
   TF_INPUT: "0"
 
 jobs:
+  images-check:
+    name: images (build + scan)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # No id-token: this job runs third-party code (base images, the scanner)
+    # and must never be able to get AWS credentials.
+    permissions:
+      contents: read
+    concurrency:
+      group: images-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and scan every image
+        run: bash .github/scripts/images.sh check
+
+  images-push:
+    name: images (build + scan + push)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks, used only after the scan
+    concurrency:
+      group: images-push
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before logging in: the build and the scanner never see credentials.
+      - name: Build and scan every image
+        run: bash .github/scripts/images.sh check
+
+      - name: Log in to AWS as gha-images
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-images
+          role-session-name: gha-images-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Push new images to ECR
+        run: bash .github/scripts/images.sh push
+
   plan:
     name: plan
     # Only PRs from branches of this repo. A fork's PR gets no OIDC token and
@@ -81,6 +142,9 @@ jobs:
           aws-region: us-east-1
           mask-aws-account-id: true
 
+      - name: Compute image tags
+        run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
+
       - name: Plan every stack
         run: bash .github/scripts/terraform-stacks.sh plan
         env:
@@ -109,6 +173,8 @@ jobs:
 
   apply:
     name: apply
+    # Images first: a stack may point a sensor at an image this run pushes.
+    needs: images-push
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -161,6 +227,9 @@ jobs:
           role-session-name: gha-apply-${{ github.run_id }}
           aws-region: us-east-1
           mask-aws-account-id: true
+
+      - name: Compute image tags
+        run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
 
       - name: Plan and apply every stack
         run: bash .github/scripts/terraform-stacks.sh apply

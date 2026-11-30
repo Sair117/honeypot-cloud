@@ -1,6 +1,6 @@
 # 3. Container images: build and scan with no credentials, push with a push-only role, tag by content
 
-- **Status:** Proposed
+- **Status:** Accepted (PR #9, 2026-11-30)
 - **Date:** 2026-11-30
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
