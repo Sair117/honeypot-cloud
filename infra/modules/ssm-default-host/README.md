@@ -15,9 +15,9 @@ can read all of Parameter Store (plan.md, Security controls: Credentials).
 |---|---|
 | `regions` | Where to turn it on: `us-east-1`, `eu-west-1`, `ap-south-1` |
 
-Used by `infra/live/hub/platform` (us-east-1) and
-`infra/live/spoke-b/platform` (us-east-1, eu-west-1). Account C's
-`infra/live/spoke-c/platform` (ap-south-1) gets it once C is bootstrapped.
+Used by `infra/live/hub/platform` (us-east-1),
+`infra/live/spoke-b/platform` (us-east-1, eu-west-1) and
+`infra/live/spoke-c/platform` (ap-south-1).
 
 ## Rules for instance roles
 
