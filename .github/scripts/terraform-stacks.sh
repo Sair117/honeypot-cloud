@@ -21,6 +21,8 @@
 #   STACKS_ROOT   where to look for stacks (default infra/live)
 #   SUMMARY_FILE  where to write the Markdown summary (default terraform-summary.md)
 #   HEAD_SHA      commit to name in the summary (default $GITHUB_SHA)
+#   IMAGES_READY  apply only: "false" skips every stack that uses
+#                 var.image_tags (default true)
 set -euo pipefail
 
 mode="${1:-}"
@@ -88,6 +90,17 @@ fi
 for stack in "${stacks[@]}"; do
   echo "=== $stack"
   rm -f "$stack/tfplan"
+
+  # A stack that runs images (it uses var.image_tags) must not be applied
+  # when this run's images weren't pushed: it would point a sensor at an
+  # image that isn't in ECR. The other stacks still deploy.
+  if [ "$mode" = apply ] && [ "${IMAGES_READY:-true}" != true ] &&
+    grep -qs 'var\.image_tags' "$stack"/*.tf; then
+    echo "Skipped: this stack runs images, and the images job didn't push them."
+    rows+=("| \`$stack\` | ⏭️ Skipped: it runs images, and this run's images weren't pushed. Fix the images job, then re-run |")
+    failed=1
+    continue
+  fi
 
   if ! terraform -chdir="$stack" init -input=false -no-color -lockfile=readonly >"$log" 2>&1; then
     print_log "$stack: init failed" "$log"

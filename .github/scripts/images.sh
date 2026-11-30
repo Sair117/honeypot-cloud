@@ -2,12 +2,20 @@
 # Builds, scans and pushes the project's container images (ADR-0003), for
 # .github/workflows/terraform.yml.
 #
-#   images.sh tags    Print {"<image>": "tree-<hash>", ...} as JSON. Terraform
-#                     gets it as var.image_tags.
-#   images.sh check   Build and scan every image. Needs no AWS credentials.
-#   images.sh push    Push every image whose tag isn't in ECR yet. Needs AWS
-#                     credentials (gha-images), and `check` run first in the
-#                     same job, so only scanned images can be pushed.
+#   images.sh tags             {"<image>": "tree-<hash>", ...}: every image's
+#                              tag, for Terraform's var.image_tags.
+#   images.sh changed <base>   ["<image>", ...]: images whose folder differs
+#                              from <base>. Every image if .trivyignore or
+#                              this script differ (the scan rules changed).
+#   images.sh missing          ["<image>", ...]: images whose tag isn't in
+#                              ECR yet. Needs AWS credentials (gha-images).
+#   images.sh check            Build and scan images. Needs no credentials.
+#   images.sh push             Push images whose tag isn't in ECR yet. Needs
+#                              credentials, and `check` run first in the same
+#                              job, so only scanned images can be pushed.
+#
+# check and push work on every image, or only on those named in the
+# IMAGES_JSON environment variable (a JSON list, from `changed` or `missing`).
 #
 # An image is any folder with a Dockerfile directly under sensor/ or
 # services/. Its ECR repository is hp-<folder name>. Its tag is
@@ -20,7 +28,7 @@
 # official image, pinned by digest, with only the image tarball mounted: no
 # credentials, no Docker socket.
 #
-# Needs: git, docker (with buildx), jq; and for `push`, the AWS CLI.
+# Needs: git, docker (with buildx), jq; and for `missing` and `push`, the AWS CLI.
 set -euo pipefail
 
 TRIVY_IMAGE="aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
@@ -28,17 +36,31 @@ REGION="us-east-1"
 
 mode="${1:-}"
 case "$mode" in
-  tags | check | push) ;;
-  *) echo "usage: $0 tags|check|push" >&2; exit 64 ;;
+  tags | changed | missing | check | push) ;;
+  *) echo "usage: $0 tags|changed <base>|missing|check|push" >&2; exit 64 ;;
 esac
 
 cd "$(git rev-parse --show-toplevel)"
 repo_root="$PWD"
 
 # Image folders, sorted: sensor/cowrie, sensor/fluent-bit, ...
-mapfile -t folders < <(find sensor services -mindepth 2 -maxdepth 2 -name Dockerfile -printf '%h\n' 2>/dev/null | sort)
+mapfile -t all_folders < <(find sensor services -mindepth 2 -maxdepth 2 -name Dockerfile -printf '%h\n' 2>/dev/null | sort)
 
 tag_of() { echo "tree-$(git rev-parse "HEAD:$1" | cut -c1-12)"; }
+
+json_list() { jq -cRn '[inputs | select(length > 0)]'; } # lines -> ["a","b"]
+
+# Folders to work on: all, or only those named in IMAGES_JSON.
+folders=("${all_folders[@]}")
+if [ -n "${IMAGES_JSON:-}" ] && [ "$mode" != tags ] && [ "$mode" != changed ] && [ "$mode" != missing ]; then
+  mapfile -t wanted < <(jq -r '.[]' <<<"$IMAGES_JSON")
+  folders=()
+  for f in "${all_folders[@]}"; do
+    for w in "${wanted[@]}"; do
+      if [ "$(basename "$f")" = "$w" ]; then folders+=("$f"); fi
+    done
+  done
+fi
 
 # Text from builds and scans can come from third-party images. Switch off
 # workflow commands (lines like ::set-env) while it prints.
@@ -48,7 +70,7 @@ commands_on() { echo "::$token::"; }
 
 rows=()
 add_summary() { # add_summary <header row> <separator row>
-  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "${#rows[@]}" -gt 0 ]; then
     {
       echo "### Images: $mode"
       echo
@@ -60,15 +82,43 @@ add_summary() { # add_summary <header row> <separator row>
   fi
 }
 
-if [ "$mode" = tags ]; then
-  for f in "${folders[@]}"; do
-    printf '%s\t%s\n' "$(basename "$f")" "$(tag_of "$f")"
-  done | jq -cRn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}'
-  exit 0
-fi
+case "$mode" in
+  tags)
+    for f in "${all_folders[@]}"; do
+      printf '%s\t%s\n' "$(basename "$f")" "$(tag_of "$f")"
+    done | jq -cRn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}'
+    exit 0
+    ;;
+
+  changed)
+    base="${2:?usage: $0 changed <base>}"
+    tree() { git rev-parse --verify --quiet "$1:$2" || true; }
+    rules_changed=false
+    for p in .trivyignore .github/scripts/images.sh; do
+      if [ "$(tree "$base" "$p")" != "$(tree HEAD "$p")" ]; then rules_changed=true; fi
+    done
+    for f in "${all_folders[@]}"; do
+      if [ "$rules_changed" = true ] || [ "$(tree "$base" "$f")" != "$(tree HEAD "$f")" ]; then
+        basename "$f"
+      fi
+    done | json_list
+    exit 0
+    ;;
+
+  missing)
+    for f in "${all_folders[@]}"; do
+      name="$(basename "$f")"
+      if ! aws ecr describe-images --region "$REGION" --repository-name "hp-$name" \
+        --image-ids "imageTag=$(tag_of "$f")" >/dev/null 2>&1; then
+        echo "$name"
+      fi
+    done | json_list
+    exit 0
+    ;;
+esac
 
 if [ "${#folders[@]}" -eq 0 ]; then
-  echo "No images (no Dockerfile directly under sensor/ or services/)."
+  echo "No images to $mode."
   exit 0
 fi
 
@@ -94,6 +144,7 @@ if [ "$mode" = check ]; then
     commands_on
     echo "::endgroup::"
     if [ "$build_ok" != true ]; then
+      echo "::error::$name: the build failed. Details in the 'Build $name' log group."
       rows+=("| \`$name\` | \`$tag\` | ❌ build failed |")
       failed=1
       continue
@@ -120,7 +171,7 @@ if [ "$mode" = check ]; then
       rows+=("| \`$name\` | \`$tag\` | ✅ passed |")
     else
       echo "::error::$name: blocked by the scan. Fix the finding, or add a reasoned entry with an exp: date to .trivyignore. Details in the 'Scan $name' log group."
-      rows+=("| \`$name\` | \`$tag\` | ❌ blocked: HIGH/CRITICAL finding with a fix, or the scan failed |")
+      rows+=("| \`$name\` | \`$tag\` | ❌ blocked: a HIGH/CRITICAL finding with a fix, or the scan failed |")
       failed=1
     fi
   done

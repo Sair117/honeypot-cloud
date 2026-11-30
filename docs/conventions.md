@@ -122,10 +122,10 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 
 | When | Job | Logs in as | What it does |
 |---|---|---|---|
-| A PR touches `infra/`, `sensor/` or `services/` | `images-check` | Nothing | Builds every image and scans it with Trivy |
+| A PR touches `infra/`, `sensor/` or `services/` | `images-check` | Nothing | Builds and scans (Trivy) the images the PR changes, or all of them if `.trivyignore` or the image script changed |
 | | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
-| Merge to `main` | `images-push` | `gha-images`, only after the scan | Builds and scans again, then pushes images whose tag isn't in ECR yet |
-| | `apply` | `gha-apply` | Waits for `images-push`, then for a reviewer to approve the `prod` deployment. Then plans and applies every stack, stopping at the first failure |
+| Merge to `main` | `images-plan`, `images-push` | `gha-images`; the build and scan run before it logs in | Lists images whose tag isn't in ECR yet, builds and scans those, then pushes them |
+| | `apply` | `gha-apply` | Waits for the image jobs, then for a reviewer to approve the `prod` deployment. Then plans and applies every stack, stopping at the first failure. If the images weren't pushed, it skips the stacks that run images (they use `var.image_tags`) and fails, but the other stacks still deploy |
 
 **Images** ([ADR-0003](adr/0003-container-images-scan-before-credentials.md)):
 - **The scan blocks** HIGH and CRITICAL vulnerabilities that have a fix, and

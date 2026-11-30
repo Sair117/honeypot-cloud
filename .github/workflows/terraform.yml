@@ -1,13 +1,17 @@
 # Images and Terraform: check everything on PRs, deploy after merge.
 #
-#   PR into main   -> `images-check`: build and scan every image (no AWS).
+#   PR into main   -> `images-check`: build and scan the images this PR
+#                     changes (no AWS).
 #                  -> `plan`: as gha-plan (read-only), comment on the PR with
 #                     which resources would change.
-#   merge to main  -> `images-push`: build and scan again, then log in as
-#                     gha-images and push the new images to ECR.
-#                  -> `apply`: after images-push, in the `prod` environment.
-#                     Waits until a reviewer approves, then plans and applies,
-#                     as gha-apply.
+#   merge to main  -> `images-plan`: as gha-images, list images whose tag
+#                     isn't in ECR yet.
+#                  -> `images-push`: build and scan those, then log in as
+#                     gha-images and push them.
+#                  -> `apply`: after the image jobs, in the `prod`
+#                     environment. Waits until a reviewer approves, then plans
+#                     and applies, as gha-apply. If the images weren't pushed,
+#                     stacks that run images are skipped; the rest deploy.
 #
 # Logs in to AWS with OIDC, no stored keys (bootstrap/hub/github_oidc.tf,
 # ADR-0002, ADR-0003). gha-plan trusts only PR runs of this repo; gha-images
@@ -73,13 +77,51 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The PR's merge commit and its first parent (the base branch), to
+          # see which images the PR changes.
+          fetch-depth: 2
 
-      - name: Build and scan every image
+      - name: Find the images this PR changes
+        id: changed
+        run: echo "images=$(bash .github/scripts/images.sh changed HEAD^1)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and scan them
+        if: steps.changed.outputs.images != '[]'
+        env:
+          IMAGES_JSON: ${{ steps.changed.outputs.images }}
         run: bash .github/scripts/images.sh check
+
+  images-plan:
+    name: images (find new)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks
+    outputs:
+      missing: ${{ steps.missing.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to AWS as gha-images
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-images
+          role-session-name: gha-images-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: List images whose tag isn't in ECR yet
+        id: missing
+        run: echo "images=$(bash .github/scripts/images.sh missing)" >> "$GITHUB_OUTPUT"
 
   images-push:
     name: images (build + scan + push)
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: images-plan
+    if: needs.images-plan.outputs.missing != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -88,13 +130,15 @@ jobs:
     concurrency:
       group: images-push
       cancel-in-progress: false
+    env:
+      IMAGES_JSON: ${{ needs.images-plan.outputs.missing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Before logging in: the build and the scanner never see credentials.
-      - name: Build and scan every image
+      - name: Build and scan the new images
         run: bash .github/scripts/images.sh check
 
       - name: Log in to AWS as gha-images
@@ -105,7 +149,7 @@ jobs:
           aws-region: us-east-1
           mask-aws-account-id: true
 
-      - name: Push new images to ECR
+      - name: Push them to ECR
         run: bash .github/scripts/images.sh push
 
   plan:
@@ -174,8 +218,10 @@ jobs:
   apply:
     name: apply
     # Images first: a stack may point a sensor at an image this run pushes.
-    needs: images-push
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Runs even if they failed (stacks that run images are then skipped), so
+    # one blocked image doesn't hold up every other deploy.
+    needs: [images-plan, images-push]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # The job waits here until a reviewer approves the deployment.
@@ -234,6 +280,8 @@ jobs:
       - name: Plan and apply every stack
         run: bash .github/scripts/terraform-stacks.sh apply
         env:
+          # true when every image is in ECR: just pushed, or nothing was new.
+          IMAGES_READY: ${{ needs.images-push.result == 'success' || (needs.images-push.result == 'skipped' && needs.images-plan.result == 'success') }}
           TF_VAR_hub_account_id: ${{ secrets.HUB_ACCOUNT_ID }}
           TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
           TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
