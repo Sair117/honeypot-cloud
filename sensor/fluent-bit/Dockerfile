@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Fluent Bit: ships Cowrie's JSON log, line by line, to the hub's raw bucket.
 #
 # Pinned by digest (the multi-arch index), the normal image, not -debug (no
@@ -13,7 +12,8 @@ COPY --chown=0:0 --chmod=0444 fluent-bit.yaml fluent-bit.local.yaml /fluent-bit/
 # State dir: tail offsets DB, filesystem buffer and the S3 upload buffer.
 # Created here, owned by the runtime user, so a fresh volume mounted on it
 # inherits that owner. The image has no shell to mkdir with, hence the
-# heredoc COPY.
+# heredoc COPY (supported by Docker's built-in BuildKit frontend, so no
+# `# syntax=` line pulling an unpinned frontend image).
 COPY --chown=65534:65534 <<EOF /fluent-bit/state/.keep
 EOF
 

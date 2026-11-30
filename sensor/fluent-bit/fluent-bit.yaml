@@ -70,6 +70,14 @@ pipeline:
       # read-only), capped so it can't fill the disk.
       store_dir: /fluent-bit/state/s3
       store_dir_limit_size: 256M
+      # Retries: the default is 5 (out_s3 s3.h MAX_UPLOAD_ERRORS), with a
+      # 2 s x n backoff, so a chunk gives up after about a minute, is
+      # quarantined and never re-sent. 100 retries ride out about 3 h of
+      # S3/network trouble. "no_limits" doesn't help: s3.c caps it back to 5.
+      retry_limit: 100
+      # Chunks that still fail are quarantined; cap that too, so it can't
+      # fill the disk (the default 0 means unlimited).
+      quarantine_dir_limit_size: 256M
       # Keep each record exactly {"log": ...}: no added date key.
       # log_key is deliberately NOT set: it would send bare lines and break
       # the wrapper.
