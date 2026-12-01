@@ -1,8 +1,9 @@
 # sensor/
 
 The container images and configs that run on each honeypot sensor
-(Member 1, @mr-kraken2411). The Terraform module that starts them on EC2 is
-Day 3; until then, test everything here on your laptop.
+(Member 1, @mr-kraken2411). The [sensor module](../infra/modules/sensor/README.md)
+starts them on EC2; test changes here on your laptop first, then run the
+[proof tests on a real sensor](#proof-tests-on-a-real-sensor).
 
 > ⚠️ **Everything a sensor records was typed by an attacker. Treat it like
 > malware** ([conventions](../docs/conventions.md#handling-attacker-data)).
@@ -151,6 +152,140 @@ Clean up (also deletes the test logs and downloads):
 docker compose down -v
 Remove-Item -Recurse -Force .local-test
 ```
+
+## Proof tests on a real sensor
+
+The Day-3 proof tests ([plan.md](../docs/plan.md#security-controls-owner-due-day)),
+run on a live sensor. Never paste the values these commands print (IPs,
+account IDs, the bucket name, credentials) into a chat, issue or PR.
+
+**Get a shell** (in the sensor's own account; there is no SSH for admins):
+
+```powershell
+aws ec2 describe-instances --region <region> --filters Name=tag:Name,Values=hp-sensor-<code> --query "Reservations[].Instances[].InstanceId" --output text
+aws ssm start-session --region <region> --target <instance id>
+```
+
+**1. Cowrie's network can't reach IMDS, private IPs, the host or port 22.**
+On the host, a throwaway container shares Cowrie's network namespace, so it
+gets exactly Cowrie's firewall rules:
+
+```sh
+HOSTIP=$(ip -4 -o route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+GW=$(sudo docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+sudo docker run --rm --network container:hp-cowrie -e HOSTIP="$HOSTIP" -e GW="$GW" \
+  alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c '
+t() { if nc -z -w 5 "$1" "$2" 2>/dev/null; then echo "OPEN    $3"; else echo "blocked $3"; fi; }
+t aws.amazon.com 443 control-tcp-443
+t 169.254.169.254 80 imds
+t 10.42.0.1 443 vpc-router
+t 10.42.0.10 22 vpc-other-ip
+t github.com 22 public-ssh-22
+t "$HOSTIP" 22 host-private-ip-22
+t "$GW" 22 docker0-gateway-22
+wget -q -T 5 -O /dev/null https://aws.amazon.com/ && echo "OPEN    control-https" || echo "blocked control-https"'
+sudo docker rmi alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+```
+
+Pass: both `control-*` lines say `OPEN` (so `nc` and DNS work) and every
+other line says `blocked`. The last two prove `HP-INPUT`. Wait a minute
+before re-running: the firewall allows 3 new web connections a minute to one
+host.
+
+**2. The sensor's credentials are useless off the sensor.** On the host,
+read the role's temporary credentials from IMDSv2:
+
+```sh
+TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/iam/security-credentials/hp-sensor-<code>
+```
+
+Then, in a **new** PowerShell window on a laptop (hub access for the bucket
+name first, then the sensor's credentials):
+
+```powershell
+$b = (aws s3 ls | Select-String 'hp-raw-logs-').Line.Split(' ')[-1]
+$env:AWS_ACCESS_KEY_ID = "<AccessKeyId>"; $env:AWS_SECRET_ACCESS_KEY = "<SecretAccessKey>"; $env:AWS_SESSION_TOKEN = "<Token>"
+(aws sts get-caller-identity --query Arn --output text) -match 'assumed-role/hp-sensor-<code>/'
+Set-Content proof2.txt PROOF2
+aws s3 cp proof2.txt "s3://$b/raw/<code>/proof2.txt"
+```
+
+Pass: `True` (the credentials are valid) and the upload fails with
+`AccessDenied` (they only work from the sensor's Elastic IP). Close the
+window afterwards. Fluent Bit's own uploads keep arriving under
+`raw/<code>/` (`aws s3 ls`, keys only).
+
+**3. A 100 KB line doesn't stop Fluent Bit.** Made-up lines go into a
+separate file that matches Fluent Bit's `cowrie.json*` path, so Cowrie's own
+log is never touched. The long line is skipped; the next line reaches S3 as
+one `{"log": "PROOF3-AFTER ..."}` record under `raw/<code>/`.
+
+```sh
+V=/var/lib/docker/volumes/hp-cowrie-log/_data
+{ printf 'PROOF3-LONG-'; head -c 102400 /dev/zero | tr '\0' X; printf '\nPROOF3-AFTER normal line\n'; } | sudo tee $V/cowrie.json.proof3 >/dev/null
+sudo chmod 0644 $V/cowrie.json.proof3
+sleep 90
+sudo docker logs --since 5m hp-fluent-bit 2>&1 | grep -ciE 'long line'
+systemctl is-active hp-fluent-bit
+```
+
+Then on a laptop (hub), count the markers in the newest uploads without
+printing any line:
+
+```powershell
+$b = (aws s3 ls | Select-String 'hp-raw-logs-').Line.Split(' ')[-1]
+$d = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+$dir = New-Item -ItemType Directory -Force "$env:TEMP\hp-proof3"
+foreach ($k in (aws s3api list-objects-v2 --bucket $b --prefix "raw/<code>/$d/" --query "sort_by(Contents,&LastModified)[-3:].Key" --output text).Split()) { aws s3 cp "s3://$b/$k" $dir.FullName --only-show-errors }
+python -I -c "import gzip,glob,sys;fs=glob.glob(sys.argv[1]+'/*.gz');n=lambda m:sum(l.count(m) for f in fs for l in gzip.open(f));print('AFTER',n(b'PROOF3-AFTER'),'LONG',n(b'PROOF3-LONG'))" $dir.FullName
+Remove-Item -Recurse -Force $dir
+```
+
+Pass: the warning count is at least 1, Fluent Bit is `active`, and the
+laptop prints `AFTER 1 LONG 0`. Then delete the file on the host:
+`sudo rm $V/cowrie.json.proof3`.
+
+**4. A download over 10 MB is refused.** From a laptop, log in to the sensor
+on port 22 with a real login-rules pair and, inside the honeypot, download a
+public test file of random bytes (OVH's network test file, 100 MB). Run it
+in the **honeypot** (`ssh <user>@<elastic ip>`), not in the Session Manager
+shell (`sh-5.2$`), where the host's real `wget` would download it. Use a
+writable folder in the fake filesystem:
+
+```text
+cd /tmp
+wget https://proof.ovh.net/files/100Mb.dat
+```
+
+If it stays at "awaiting response...", press Ctrl+C after about 30 s.
+
+On the host, with your laptop's public IP in `MYIP`, print only event IDs
+(never open the downloads folder):
+
+```sh
+sudo python3 -I -c "
+import json,sys
+for l in open('/var/lib/docker/volumes/hp-cowrie-log/_data/cowrie.json',encoding='utf-8',errors='replace'):
+    try: e=json.loads(l)
+    except Exception: continue
+    if e.get('src_ip')==sys.argv[1] and str(e.get('eventid','')).startswith('cowrie.session.file_download'): print(e.get('timestamp'),e.get('eventid'))
+" "$MYIP"
+sudo find /var/lib/docker/volumes/hp-cowrie-lib/_data/downloads -type f -size +10M | wc -l
+```
+
+Pass: no `cowrie.session.file_download` (a `.failed` one is fine), and `0`
+files over 10 MB. On `use1` and `euw1` Cowrie logged no download event at
+all; `wget` never got past "awaiting response...".
+
+**5. `ssh -V` matches the banner.** From a laptop:
+
+```powershell
+ssh -v -o UserKnownHostsFile=NUL -o StrictHostKeyChecking=no -o PreferredAuthentications=none <elastic ip> exit 2>&1 | Select-String "remote software version"
+```
+
+Pass: the version after "remote software version" equals the start of what
+`ssh -V` prints inside the honeypot (run it in test 4's session).
 
 ## How each plan.md control is implemented
 
