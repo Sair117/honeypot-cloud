@@ -173,6 +173,8 @@ gets exactly Cowrie's firewall rules:
 ```sh
 HOSTIP=$(ip -4 -o route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 GW=$(sudo docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+drops() { sudo iptables -L DOCKER-USER -v -n -x | awk '$3=="DROP" && ($9=="10.0.0.0/8" || $9=="169.254.0.0/16") {print $9, $1}'; }
+drops   # before: packet counts of our two DROP rules
 sudo docker run --rm --network container:hp-cowrie -e HOSTIP="$HOSTIP" -e GW="$GW" \
   alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c '
 t() { if nc -z -w 5 "$1" "$2" 2>/dev/null; then echo "OPEN    $3"; else echo "blocked $3"; fi; }
@@ -184,13 +186,17 @@ t github.com 22 public-ssh-22
 t "$HOSTIP" 22 host-private-ip-22
 t "$GW" 22 docker0-gateway-22
 wget -q -T 5 -O /dev/null https://aws.amazon.com/ && echo "OPEN    control-https" || echo "blocked control-https"'
+drops   # after
 sudo docker rmi alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ```
 
-Pass: both `control-*` lines say `OPEN` (so `nc` and DNS work) and every
-other line says `blocked`. The last two prove `HP-INPUT`. Wait a minute
-before re-running: the firewall allows 3 new web connections a minute to one
-host.
+Pass: both `control-*` lines say `OPEN` (so `nc` and DNS work), every other
+line says `blocked`, and both `drops` packet counts went up. Nothing listens
+on `vpc-router` or `vpc-other-ip`, so those two would time out even with no
+firewall; the rising `10.0.0.0/8` counter shows our rule dropped them. IMDS,
+`github.com:22`, the host IP and the gateway do listen, so those lines are
+proof on their own; the last two prove `HP-INPUT`. Wait a minute before
+re-running: the firewall allows 3 new web connections a minute to one host.
 
 **2. The sensor's credentials are useless off the sensor.** On the host,
 read the role's temporary credentials from IMDSv2:
@@ -258,12 +264,19 @@ cd /tmp
 wget https://proof.ovh.net/files/100Mb.dat
 ```
 
-If it stays at "awaiting response...", press Ctrl+C after about 30 s.
+Don't press Ctrl+C: that also ends `wget` with no event, so the test would
+pass even with a broken limit. With the limit working, the prompt comes back
+by itself right after "awaiting response...". Cowrie 3.1.10
+(`src/cowrie/commands/wget.py`) checks the response's size before saving
+anything; over `download_limit_size` it logs a plain line, "Not saving URL
+... exceeds file size limit", with **no** event ID, and stops. Only a real
+network failure logs `cowrie.session.file_download.failed`.
 
-On the host, with your laptop's public IP in `MYIP`, print only event IDs
-(never open the downloads folder):
+On the host, with your laptop's public IP in `MYIP`, count the limit lines
+and print only event IDs (never open the downloads folder):
 
 ```sh
+sudo docker logs hp-cowrie 2>&1 | grep -c 'exceeds file size limit'
 sudo python3 -I -c "
 import json,sys
 for l in open('/var/lib/docker/volumes/hp-cowrie-log/_data/cowrie.json',encoding='utf-8',errors='replace'):
@@ -274,9 +287,15 @@ for l in open('/var/lib/docker/volumes/hp-cowrie-log/_data/cowrie.json',encoding
 sudo find /var/lib/docker/volumes/hp-cowrie-lib/_data/downloads -type f -size +10M | wc -l
 ```
 
-Pass: no `cowrie.session.file_download` (a `.failed` one is fine), and `0`
-files over 10 MB. On `use1` and `euw1` Cowrie logged no download event at
-all; `wget` never got past "awaiting response...".
+Pass: the limit count is at least 1, there is no `cowrie.session.file_download`
+event (a `.failed` one means the network failed, so the test proves nothing:
+run it again), and `0` files over 10 MB.
+
+**Tests 4 and 5 are real sessions from your IP.** They reach `raw/<code>/`
+like any attack. Send your public IP privately to the owner of the team
+allowlist (Parameter Store `/hp/allowlist/team-ips`,
+[data contract](../docs/data-contract.md) section 8) before the pipeline
+scores anything, so it is never blocklisted. Never write it in the repo.
 
 **5. `ssh -V` matches the banner.** From a laptop:
 
