@@ -71,6 +71,7 @@ infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sens
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management (later CloudTrail, GuardDuty, budgets) (@Sair117)
 infra/live/hub/tables/     Day 2: the five DynamoDB tables from the data contract (@ArhamKhalid1)
 infra/live/spoke-b/platform/ Day 3: the same for account B, in us-east-1 and eu-west-1 (@Sair117)
+infra/live/spoke-c/platform/ Day 3: the same for account C, in ap-south-1 (@Sair117)
 infra/live/spoke-b/sensors/  Day 3: Account B's sensors use1 and euw1, from infra/modules/sensor (@mr-kraken2411)
 infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot script); used by the spoke stacks
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
