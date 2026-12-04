@@ -195,6 +195,7 @@ def _stored(**overrides):
         "sessions_count": Decimal(4),
         "last_seen": "2026-12-04T10:05:00.000000Z",
         "version": Decimal(3),
+        "scored_at": "2026-12-04T11:59:00.000000Z",  # a minute before NOW: fresh
     }
     item.update(overrides)
     return item
@@ -219,6 +220,7 @@ def test_fold_ignores_a_worst_session_older_than_7_days():
     stored = _stored(
         worst_session_start_ts="2026-11-20T10:00:00.000000Z",
         last_seen="2026-11-20T10:05:00.000000Z",
+        scored_at="2026-11-20T10:06:00.000000Z",
     )
     merged = scoring.fold_stored(_fresh_summary(), stored, NOW)
     assert merged == _fresh_summary()
@@ -239,3 +241,18 @@ def test_fold_never_lowers_the_fresh_result():
 )
 def test_fold_tolerates_missing_or_malformed_items(stored):
     assert scoring.fold_stored(_fresh_summary(), stored, NOW)["worst_session"] == 15
+
+
+def test_fold_ignores_sensors_and_count_from_a_stale_item():
+    """Review of #28: the stored sensor list has no per-sensor times, so only
+    a freshly scored item may add to it. The worst session still folds in,
+    because its start time is stored."""
+    stale = _stored(scored_at="2026-12-04T10:00:00.000000Z")  # 2 h before NOW
+    merged = scoring.fold_stored(_fresh_summary(), stale, NOW)
+    assert merged["sensors_seen"] == ["euw1"] and merged["sessions_count"] == 1
+    assert merged["worst_session"] == 55
+
+
+def test_fold_without_scored_at_adds_no_sensors():
+    merged = scoring.fold_stored(_fresh_summary(), _stored(scored_at=None), NOW)
+    assert merged["sensors_seen"] == ["euw1"]

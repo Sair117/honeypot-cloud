@@ -77,8 +77,11 @@ breakdowns, `verified`, `technique_ids`, `abuse_confidence`,
   optimistic lock:
   1. read the item with `ConsistentRead`, and the IP's 7-day history;
   2. merge them (`scoring.fold_stored`): the item's worst session counts if
-     it started within 7 days, and its sensors and session count if the IP
-     was seen within 7 days;
+     it started within 7 days (its start time is stored, so this is exact);
+     its sensors and session count count only if the item was scored in the
+     last 10 minutes (`FRESH`). The stored sensor list has no per-sensor
+     times, so an older item would keep sensors past 7 days for an IP that
+     returns weekly, and anything older is in the history already;
   3. write only if `version` is still the one read, setting `version + 1`;
   4. if another run wrote first, start again with its data (up to 5 tries,
      then `ConcurrentUpdate`, and Step Functions retries the step).

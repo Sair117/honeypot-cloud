@@ -311,6 +311,7 @@ def test_a_write_between_read_and_save_is_retried_with_the_new_data(db, monkeypa
                     "sensors_seen": ["use1"],
                     "sessions_count": 1,
                     "last_seen": "2026-12-04T09:01:00.000000Z",
+                    "scored_at": "2026-12-04T11:59:59.000000Z",  # just now
                     "version": 7,
                 }
             )
@@ -365,3 +366,36 @@ def test_history_cap_keeps_the_newest_sessions(db, monkeypatch):
     _session(db, login_success=False, downloads_count=0)  # newest: 2026-12-04
     out = _run(rules={"techniques": [], "technique_points": 0})
     assert out["worst_session_id"] == "use1-000000000002"  # the oldest one fell off
+
+
+def test_old_sensors_drop_out_for_an_ip_that_returns_weekly(db):
+    """Review of #28, Ahmad's case. Day 0: the IP hits all 3 sensors. Days 6
+    and 12: only use1. On day 12 the plan's 7-day rule gives 0 multi-sensor
+    points and 2 sessions (days 6 and 12), not 10 points and 4 sessions."""
+    from datetime import timedelta
+
+    day0 = NOW - timedelta(days=12)
+
+    def at(day, sensor, n):
+        when = day0 + timedelta(days=day)
+        session_id = f"{sensor}-{n:012x}"
+        start = when.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+        _session(db, session_id, sensor, start, login_success=False, downloads_count=0)
+        event = {
+            "session_id": session_id,
+            "src_ip": IP,
+            "rules": {"techniques": [], "technique_points": 0},
+        }
+        return handler.handler(event, None, now=when + timedelta(minutes=5))
+
+    at(0, "use1", 1)
+    at(0, "euw1", 2)
+    day0_out = at(0, "aps1", 3)
+    assert day0_out["attacker_breakdown"]["multi_sensor"] == 10
+    at(6, "use1", 4)
+    out = at(12, "use1", 5)
+
+    assert out["sensors_seen"] == ["use1"]
+    assert out["attacker_breakdown"]["multi_sensor"] == 0
+    attacker = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
+    assert attacker["sessions_count"] == 2 and attacker["sensors_seen"] == ["use1"]
