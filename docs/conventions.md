@@ -140,7 +140,7 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 | A PR touches `infra/`, `sensor/` or `services/` | `images-check` | Nothing | Builds and scans (Trivy) the images the PR changes, or all of them if `.trivyignore` or the image script changed |
 | | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
 | Merge to `main` | `images-plan`, `images-push` | `gha-images`; the build and scan run before it logs in | Lists images whose tag isn't in ECR yet, builds and scans those, then pushes them |
-| | `apply` | `gha-apply` | Waits for the image jobs, then for a reviewer to approve the `prod` deployment. Then copies the sensors' secrets to Parameter Store ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md); a bad value stops the job here), and plans and applies every stack, stopping at the first failure. If the images weren't pushed, it skips the stacks that run images (they use `var.image_tags`) and fails, but the other stacks still deploy |
+| | `apply` | `gha-apply` | Waits for the image jobs, then for a reviewer to approve the `prod` deployment. Then copies the sensors' and the hub's secrets to Parameter Store ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md), [ADR-0005](adr/0005-hub-secrets-same-route.md); a bad value stops the job here), and plans and applies every stack, stopping at the first failure. If the images weren't pushed, it skips the stacks that run images (they use `var.image_tags`) and fails, but the other stacks still deploy |
 
 **Images** ([ADR-0003](adr/0003-container-images-scan-before-credentials.md)):
 - **The scan blocks** HIGH and CRITICAL vulnerabilities that have a fix, and
@@ -255,7 +255,7 @@ shows what each part of the system costs.
 
 | Value | Lives in |
 |---|---|
-| API keys used by Lambdas | Parameter Store `SecureString` under `/hp/...` |
+| API keys used by Lambdas | `prod` environment secrets named after the service (e.g. `MAXMIND_LICENSE_KEY`). The approved deploy copies them to Parameter Store `SecureString` under `/hp/...` in the hub, and only the Lambda that uses one may read it ([ADR-0005](adr/0005-hub-secrets-same-route.md)) |
 | Sensor persona, login rules, canary tokens | `prod` environment secrets `SENSOR_<CODE>_PERSONA` and `SENSOR_<CODE>_USERDB`. The approved deploy copies them to Parameter Store `/hp/sensor/<code>/...` in the sensor's account, and the sensor reads them at boot ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)) |
 | Account IDs for CI | GitHub Actions **secrets** `HUB_ACCOUNT_ID`, `SPOKE_B_ACCOUNT_ID`, `SPOKE_C_ACCOUNT_ID` (secrets, not variables: GitHub hides secrets in the public logs). CI builds the role ARNs from them |
 | Account IDs for local bootstrap | `*.secret.auto.tfvars` (gitignored; copy the `.example` file) |
