@@ -283,6 +283,12 @@ Summary item: `pattern` (≤ 512 chars), `count`, `ip_count`, `first_seen`,
 `last_seen`. Coverage lives in one item, `pattern_hash = "_coverage"`, with
 `matched_commands` and `total_commands`.
 
+`count` is the number of **sessions** that sent the pattern (repeats within a
+session count once), and `ip_count` the number of distinct IPs. Each goes up
+only together with a new marker item (`item = "session#<id>"` or
+`"ip#<ip>"`), in one transaction, so a retried step changes nothing. The
+coverage item uses `session#<id>` markers the same way.
+
 **Normalization** (proposal, Member 2 owns it):
 
 | Replaced | By |
@@ -474,7 +480,12 @@ Each item shows the proposal and the owner. Tick it, or change it, in this PR.
   last 7 days; at most 1 alert per IP per 24 h. *(M2, M3)*
 - [ ] **Technique severity weights** within the 25-point techniques budget.
   Member 2 proposes the table. *(M2)*
+  - **Proposed** (`services/attack-rules/README.md`): low 2, medium 5,
+    high 10 points per technique, summed and capped at 25.
 - [ ] **Normalization placeholders** for unmatched commands. *(M2)*
+  - **Proposed:** the section 5 table as written, with IPs including an
+    optional `:port`, and `<BLOB>` only for runs that look encoded (digits and
+    mixed case, or `+`/`=`), so long plain words stay readable.
 - [ ] **Alert boundary:** the workflow invokes `hp-alerter` with structured
   data, and M3 formats, deduplicates and sends. *(M2, M3)*
 - [ ] **`/stats` source:** computed from `by-day` GSI queries (with a projection

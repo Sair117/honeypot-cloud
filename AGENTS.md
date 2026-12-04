@@ -76,6 +76,8 @@ infra/live/spoke-b/sensors/  Day 3: Account B's sensors use1 and euw1, from infr
 infra/live/spoke-c/sensors/  Day 3: Account C's sensor aps1, from infra/modules/sensor (@mr-kraken2411)
 infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot script); used by the spoke stacks
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
+infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules so far) and, Day 7, the Step Functions workflow (@ArhamKhalid1)
+services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, coverage; with tests
 ```
 
 More folders (`infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the
