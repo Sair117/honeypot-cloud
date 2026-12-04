@@ -1,0 +1,37 @@
+# infra/live/hub/workflow
+
+The analysis workflow and its Lambdas, owned by Member 2 (@ArhamKhalid1). Applied
+by CI, like every stack under `infra/live/`. It grows with the schedule:
+
+| Day | Adds |
+|---|---|
+| 5 | `hp-attack-rules`: ATT&CK tagging and unmatched-command counts ([`services/attack-rules`](../../../../services/attack-rules/README.md)) |
+| 5 | `hp-reputation` (to come) |
+| 6 | `hp-scorer` (to come) |
+| 7 | The Step Functions workflow that calls them (to come) |
+
+## hp-attack-rules
+
+| Setting | Value |
+|---|---|
+| Runtime | `python3.13`, `arm64`, 256 MB, 60 s timeout |
+| Reads | `hp-events` (`dynamodb:Query` only) |
+| Writes | `hp-unmatched` (`PutItem` and `UpdateItem`, in transactions) |
+| Logs | `/aws/lambda/hp-attack-rules`, kept 7 days |
+| Invoked by | The workflow (Day 7). Nothing else triggers it |
+
+Table names and ARNs come from the tables stack through
+`terraform_remote_state`. CI applies stacks in alphabetical order, so
+`workflow` always runs after `tables`, as the conventions require for a stack
+that reads another's outputs.
+
+**Run it by hand** (after merge, with a real session ID):
+
+```sh
+aws lambda invoke --function-name hp-attack-rules \
+  --cli-binary-format raw-in-base64-out \
+  --payload '{"session_id": "<id>", "src_ip": "<ip>"}' out.json
+```
+
+Don't print `out.json` raw in a terminal: the evidence is attacker text
+(conventions.md, "Handling attacker data"). Open it in an editor.

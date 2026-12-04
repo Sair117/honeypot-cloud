@@ -83,6 +83,7 @@ repo**:
 | `infra/live/hub/tables/` | `infra/live/hub/tables/terraform.tfstate` |
 | `infra/live/spoke-b/platform/` | `infra/live/spoke-b/platform/terraform.tfstate` |
 | `infra/live/spoke-b/sensors/` | `infra/live/spoke-b/sensors/terraform.tfstate` |
+| `infra/live/hub/workflow/` | `infra/live/hub/workflow/terraform.tfstate` |
 | `infra/live/spoke-c/platform/` | `infra/live/spoke-c/platform/terraform.tfstate` |
 
 That way two stacks can never share a key by accident.
