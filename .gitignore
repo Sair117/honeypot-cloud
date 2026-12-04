@@ -84,3 +84,6 @@ build/
 .idea/
 *.swp
 .DS_Store
+
+# Terraform archive_file output (Lambda and layer zips, built at plan time)
+.build/
