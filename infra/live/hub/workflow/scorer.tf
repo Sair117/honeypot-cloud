@@ -46,9 +46,10 @@ data "aws_iam_policy_document" "scorer" {
     resources = ["${local.table_arns["sessions"]}/index/by-ip"]
   }
 
+  # Read (ConsistentRead) and write under the version lock.
   statement {
-    sid       = "WriteAttacker"
-    actions   = ["dynamodb:UpdateItem"]
+    sid       = "ReadAndWriteAttacker"
+    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
     resources = [local.table_arns["attackers"]]
   }
 }

@@ -147,6 +147,7 @@ def test_history_picks_the_worst_recent_session_and_counts_sensors():
     assert summary == {
         "worst_session": 50,
         "worst_session_id": "use1-000000000001",
+        "worst_session_start_ts": "2026-12-03T10:00:00.000000Z",
         "sensors_seen": ["aps1", "euw1", "use1"],
         "sessions_count": 3,
         "first_seen": "2026-12-02T10:00:00.000000Z",
@@ -180,3 +181,61 @@ def test_history_ignores_malformed_items():
     ]
     summary = scoring.summarize_history("use1-00000000000a", 10, current, junk, NOW)
     assert summary["worst_session"] == 10 and summary["sessions_count"] == 2
+
+
+# --- fold_stored: what the hp-attackers item already knows (review of #28) ---
+
+
+def _stored(**overrides):
+    item = {
+        "worst_session_id": "use1-00000000000a",
+        "worst_session_score": Decimal(55),
+        "worst_session_start_ts": "2026-12-04T10:00:00.000000Z",
+        "sensors_seen": ["use1"],
+        "sessions_count": Decimal(4),
+        "last_seen": "2026-12-04T10:05:00.000000Z",
+        "version": Decimal(3),
+    }
+    item.update(overrides)
+    return item
+
+
+def _fresh_summary():
+    current = {"sensor": "euw1", "start_ts": "2026-12-04T11:00:00.000000Z"}
+    return scoring.summarize_history("euw1-00000000000b", 15, current, [], NOW)
+
+
+def test_fold_keeps_a_recent_stored_worst_session():
+    merged = scoring.fold_stored(_fresh_summary(), _stored(), NOW)
+    assert (
+        merged["worst_session"] == 55
+        and merged["worst_session_id"] == "use1-00000000000a"
+    )
+    assert merged["worst_session_start_ts"] == "2026-12-04T10:00:00.000000Z"
+    assert merged["sensors_seen"] == ["euw1", "use1"] and merged["sessions_count"] == 4
+
+
+def test_fold_ignores_a_worst_session_older_than_7_days():
+    stored = _stored(
+        worst_session_start_ts="2026-11-20T10:00:00.000000Z",
+        last_seen="2026-11-20T10:05:00.000000Z",
+    )
+    merged = scoring.fold_stored(_fresh_summary(), stored, NOW)
+    assert merged == _fresh_summary()
+
+
+def test_fold_never_lowers_the_fresh_result():
+    merged = scoring.fold_stored(
+        _fresh_summary(),
+        _stored(worst_session_score=Decimal(5), sessions_count=Decimal(0)),
+        NOW,
+    )
+    assert merged["worst_session"] == 15 and merged["sessions_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [None, {}, {"worst_session_score": "junk", "sensors_seen": "use1"}, "not a dict"],
+)
+def test_fold_tolerates_missing_or_malformed_items(stored):
+    assert scoring.fold_stored(_fresh_summary(), stored, NOW)["worst_session"] == 15

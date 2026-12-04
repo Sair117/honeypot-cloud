@@ -42,6 +42,6 @@ Don't print `out.json` raw in a terminal: the evidence is attacker text
 |---|---|
 | Runtime | `python3.13`, `arm64`, 256 MB, 60 s timeout |
 | Reads | `hp-sessions` (`GetItem`; `Query` on the `by-ip` index only) |
-| Writes | `hp-sessions` (`UpdateItem` of `analysis`), `hp-attackers` (`UpdateItem`) |
+| Writes | `hp-sessions` (`UpdateItem` of `analysis`), `hp-attackers` (`GetItem` and `UpdateItem`, under a version lock) |
 | Logs | `/aws/lambda/hp-scorer`, kept 7 days |
 | Invoked by | The workflow (Day 7). Nothing else triggers it |

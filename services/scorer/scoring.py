@@ -87,6 +87,9 @@ def summarize_history(
     """
     since = _iso(now - WINDOW)
     worst_score, worst_id = current_score, current_id
+    worst_start = (
+        current.get("start_ts") if isinstance(current.get("start_ts"), str) else None
+    )
     sensors = {current["sensor"]} if current.get("sensor") else set()
     starts = [current["start_ts"]] if current.get("start_ts") else []
     ends = [current["end_ts"]] if isinstance(current.get("end_ts"), str) else []
@@ -106,15 +109,58 @@ def summarize_history(
         )
         score = _int(analysis.get("session_score"))
         if score > worst_score:
-            worst_score, worst_id = score, item["session_id"]
+            worst_score, worst_id, worst_start = score, item["session_id"], start
     return {
         "worst_session": worst_score,
         "worst_session_id": worst_id,
+        "worst_session_start_ts": worst_start,
         "sensors_seen": sorted(sensors),
         "sessions_count": count,
         "first_seen": min(starts) if starts else None,
         "last_seen": max(starts + ends) if starts or ends else None,
     }
+
+
+def fold_stored(summary: dict, stored: dict | None, now: datetime) -> dict:
+    """Merge what the IP's hp-attackers item already holds into `summary`.
+
+    Two sessions from one IP can be scored at the same moment, and neither
+    sees the other's analysis (the by-ip index is also eventually
+    consistent). The item read with ConsistentRead, under the version check
+    in handler.py, carries what earlier runs found, so nothing is lost:
+    - its worst session, if that session started within the last 7 days;
+    - its sensors and session count, if the IP was seen within 7 days.
+    """
+    if not isinstance(stored, dict):
+        return summary
+    since = _iso(now - WINDOW)
+    merged = dict(summary)
+
+    start = stored.get("worst_session_start_ts")
+    score = _int(stored.get("worst_session_score"))
+    worst_id = stored.get("worst_session_id")
+    if (
+        isinstance(start, str)
+        and start >= since
+        and isinstance(worst_id, str)
+        and score > merged["worst_session"]
+    ):
+        merged["worst_session"] = min(SESSION_MAX, score)
+        merged["worst_session_id"] = worst_id
+        merged["worst_session_start_ts"] = start
+
+    last = stored.get("last_seen")
+    if isinstance(last, str) and last >= since:
+        sensors = stored.get("sensors_seen")
+        if isinstance(sensors, (list, set)):
+            merged["sensors_seen"] = sorted(
+                set(merged["sensors_seen"]) | {s for s in sensors if isinstance(s, str)}
+            )
+        merged["sessions_count"] = max(
+            merged["sessions_count"], _int(stored.get("sessions_count"))
+        )
+        merged["last_seen"] = max(filter(None, [merged["last_seen"], last]))
+    return merged
 
 
 def _int(value) -> int:

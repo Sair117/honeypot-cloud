@@ -38,7 +38,8 @@ SESSIONS_TABLE = os.environ.get("SESSIONS_TABLE", "hp-sessions")
 ATTACKERS_TABLE = os.environ.get("ATTACKERS_TABLE", "hp-attackers")
 
 SCHEMA_VERSION = 1
-MAX_HISTORY = 1000  # sessions read per IP
+MAX_HISTORY = 1000  # sessions read per IP: the newest ones
+MAX_ATTEMPTS = 5  # tries to write hp-attackers when another run got there first
 MAX_TECHNIQUES = 40
 TEXT_LIMITS = {"id": 16, "name": 128, "tactic": 64, "evidence": 256}
 _SESSION_ID = re.compile(r"^(?:use1|euw1|aps1)-[0-9a-f]{1,32}$")
@@ -48,6 +49,10 @@ _dynamodb = None
 
 class SessionNotFound(Exception):
     """The parser hasn't written the session yet; Step Functions retries."""
+
+
+class ConcurrentUpdate(Exception):
+    """Other runs kept changing this IP's item; Step Functions retries."""
 
 
 def handler(event, context, now: datetime | None = None):
@@ -72,13 +77,6 @@ def handler(event, context, now: datetime | None = None):
 
     session_score, session_breakdown = scoring.session_score(
         session, techniques, rules.get("technique_points", 0)
-    )
-    history = _history(src_ip, now)
-    summary = scoring.summarize_history(
-        session_id, session_score, session, history, now
-    )
-    attacker_score, attacker_breakdown = scoring.attacker_score(
-        summary["worst_session"], reputation, set(summary["sensors_seen"])
     )
     reputation_status = reputation["status"] if reputation else "unknown"
     analysed_at = _iso(now)
@@ -106,14 +104,9 @@ def handler(event, context, now: datetime | None = None):
             raise SessionNotFound(session_id) from None
         raise
 
-    _save_attacker(
-        src_ip,
-        attacker_score,
-        attacker_breakdown,
-        summary,
-        session,
-        reputation,
-        analysed_at,
+    # After the session's analysis is saved, so other runs can see it.
+    attacker_score, attacker_breakdown, summary = _score_attacker(
+        session_id, session_score, session, src_ip, reputation, now, analysed_at
     )
 
     log.info(
@@ -147,6 +140,9 @@ def _history(src_ip: str, now: datetime) -> list[dict]:
     kwargs = {
         "IndexName": "by-ip",
         "KeyConditionExpression": Key("src_ip").eq(src_ip) & Key("start_ts").gte(since),
+        # Newest first, so the cap drops the oldest sessions. Past the cap,
+        # sessions_count means "at least".
+        "ScanIndexForward": False,
     }
     while len(items) < MAX_HISTORY:
         page = table.query(**kwargs)
@@ -157,8 +153,49 @@ def _history(src_ip: str, now: datetime) -> list[dict]:
     return items[:MAX_HISTORY]
 
 
+def _score_attacker(
+    session_id, session_score, session, ip, reputation, now, analysed_at
+):
+    """Compute and write the attacker score under an optimistic lock.
+
+    Read the IP's item (ConsistentRead) and its 7-day history, merge the two
+    (scoring.fold_stored), and write only if the item's `version` is still the
+    one read. If another run wrote in between, start again with its data.
+    """
+    table = _db().Table(ATTACKERS_TABLE)
+    for _ in range(MAX_ATTEMPTS):
+        stored = _read_attacker(table, ip)
+        summary = scoring.summarize_history(
+            session_id, session_score, session, _history(ip, now), now
+        )
+        summary = scoring.fold_stored(summary, stored, now)
+        score, breakdown = scoring.attacker_score(
+            summary["worst_session"], reputation, set(summary["sensors_seen"])
+        )
+        version = stored.get("version") if stored else None
+        try:
+            _save_attacker(
+                ip, score, breakdown, summary, session, reputation, analysed_at, version
+            )
+            return score, breakdown, summary
+        except ClientError as error:
+            if (
+                error.response.get("Error", {}).get("Code")
+                != "ConditionalCheckFailedException"
+            ):
+                raise
+            log.info(
+                "The attacker item changed while scoring %s; trying again", session_id
+            )
+    raise ConcurrentUpdate(session_id)
+
+
+def _read_attacker(table, ip: str) -> dict | None:
+    return table.get_item(Key={"ip": ip}, ConsistentRead=True).get("Item")
+
+
 def _save_attacker(
-    ip, score, breakdown, summary, session, reputation, analysed_at
+    ip, score, breakdown, summary, session, reputation, analysed_at, version
 ) -> None:
     values = {
         ":kind": "attacker",
@@ -183,7 +220,21 @@ def _save_attacker(
         "last_seen = :last",
         "scored_at = :now",
         "schema_version = :v",
+        "worst_session_score = :wscore",
+        "version = :next",
     ]
+    values[":wscore"] = summary["worst_session"]
+    if summary.get("worst_session_start_ts"):
+        parts.append("worst_session_start_ts = :wstart")
+        values[":wstart"] = summary["worst_session_start_ts"]
+    # Optimistic lock: only if nobody wrote since we read the item.
+    if version is None:
+        condition = "attribute_not_exists(version)"
+        values[":next"] = 1
+    else:
+        condition = "version = :expected"
+        values[":expected"] = version
+        values[":next"] = scoring._int(version) + 1
     country = (
         (session.get("geo") or {}).get("country")
         if isinstance(session.get("geo"), dict)
@@ -198,6 +249,7 @@ def _save_attacker(
     _db().Table(ATTACKERS_TABLE).update_item(
         Key={"ip": ip},
         UpdateExpression="SET " + ", ".join(parts),
+        ConditionExpression=condition,
         ExpressionAttributeValues=values,
     )
 

@@ -243,6 +243,8 @@ twice overwrites the same item. That's what makes it idempotent.
   "attacker_score": 85,
   "score_breakdown": {"worst_session": 55, "reputation": 30, "multi_sensor": 0},
   "worst_session_id": "euw1-3f9a1c2b7d4e",
+  "worst_session_score": 55,
+  "worst_session_start_ts": "2026-12-01T08:14:02.512331Z",
   "sensors_seen": ["euw1"],
   "sessions_count": 3,
   "first_seen": "2026-11-30T21:02:44.000000Z",
@@ -254,9 +256,16 @@ twice overwrites the same item. That's what makes it idempotent.
   "block_added_at": "2026-12-01T08:18:12.100000Z",
   "block_expires_at": "2026-12-08T08:18:12.100000Z",
   "alerted_at": "2026-12-01T08:18:13.000000Z",
+  "scored_at": "2026-12-01T08:18:12.100000Z",
+  "version": 3,
   "schema_version": 1
 }
 ```
+
+`version` is the scorer's optimistic lock (`services/scorer/README.md`): it
+only writes if `version` is unchanged since it read the item. Other writers
+(the decide step, `hp-alerter`) set only their own fields and leave `version`
+alone.
 
 ### `hp-reputation`: AbuseIPDB cache (Member 2 only)
 

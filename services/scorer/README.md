@@ -49,9 +49,10 @@ It writes:
   `score_breakdown`, `techniques`, `reputation_status` (data contract
   section 5). Only if the session exists.
 - **hp-attackers:** `kind`, `attacker_score`, `score_breakdown`,
-  `worst_session_id`, `sensors_seen`, `sessions_count`, `first_seen` (kept
-  once set), `last_seen`, `country`, `reputation`, `scored_at`,
-  `schema_version`. The `block_*` and `alerted_at` fields belong to the
+  `worst_session_id`, `worst_session_score`, `worst_session_start_ts`,
+  `sensors_seen`, `sessions_count`, `first_seen` (kept once set),
+  `last_seen`, `country`, `reputation`, `scored_at`, `version` (the lock,
+  below) and `schema_version`. The `block_*` and `alerted_at` fields belong to the
   decide step and `hp-alerter`, and it never touches them.
 
 and returns, for the decide step: `session_score`, `attacker_score`, both
@@ -61,16 +62,29 @@ breakdowns, `verified`, `technique_ids`, `abuse_confidence`,
 ## Safety and retries
 
 - Every value is recomputed from the tables each time, so running it twice
-  writes the same thing.
+  writes the same content (only `version` moves on).
 - Techniques from the previous step are re-checked: at most 40, each field a
   string, cut to its limit (evidence 256 characters).
 - If the parser hasn't written the session yet, it raises `SessionNotFound`,
   and the workflow retries.
-- It reads at most 1,000 of an IP's sessions, through the `by-ip` index
-  (Query only).
-- **Known limit:** two sessions from the same IP scored at the same moment
-  can race, and the later write wins. Each write is computed from everything
-  already saved, so the next session from that IP corrects it.
+- It reads at most 1,000 of an IP's sessions, the **newest** ones, through
+  the `by-ip` index (Query only). Past the cap, `sessions_count` means "at
+  least".
+- **Sessions from one IP scored at the same moment can't overwrite each
+  other** (review of #28). Bots open several connections at once, and
+  neither run may see the other's `analysis` (the `by-ip` index is also
+  eventually consistent). So the attacker item is written under an
+  optimistic lock:
+  1. read the item with `ConsistentRead`, and the IP's 7-day history;
+  2. merge them (`scoring.fold_stored`): the item's worst session counts if
+     it started within 7 days, and its sensors and session count if the IP
+     was seen within 7 days;
+  3. write only if `version` is still the one read, setting `version + 1`;
+  4. if another run wrote first, start again with its data (up to 5 tries,
+     then `ConcurrentUpdate`, and Step Functions retries the step).
+
+  The decide step and `hp-alerter` only set their own fields and don't bump
+  `version`, so they never block a score.
 
 ## Tests
 

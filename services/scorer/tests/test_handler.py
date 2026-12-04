@@ -166,7 +166,10 @@ def test_a_retry_gives_the_same_result(db):
     attacker_before = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
     second = _run()
     assert first == second
-    assert db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"] == attacker_before
+    after = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
+    # Same content; only the lock's version moved on.
+    assert after.pop("version") == attacker_before.pop("version") + 1
+    assert after == attacker_before
 
 
 def test_earlier_sessions_on_other_sensors_raise_the_attacker_score(db):
@@ -266,3 +269,99 @@ def test_missing_session_raises_so_step_functions_retries(db):
 def test_invalid_input_is_refused(db, overrides):
     with pytest.raises(ValueError):
         _run(**overrides)
+
+
+# --- Concurrency (review of #28) ----------------------------------------------
+
+
+def test_a_session_scored_without_seeing_the_other_keeps_the_higher_score(
+    db, monkeypatch
+):
+    """A (55) and B (15) from one IP, scored together: B's history doesn't
+    show A yet (eventually consistent index), but the item does."""
+    _session(db)  # A
+    _session(db, "euw1-00000000000b", login_success=False, downloads_count=0)
+    _run()  # A: attacker 85
+    monkeypatch.setattr(handler, "_history", lambda ip, now: [])
+    out = _run(
+        session_id="euw1-00000000000b", rules={"techniques": [], "technique_points": 15}
+    )
+    assert out["session_score"] == 15
+    assert out["attacker_score"] == 85 and out["worst_session_id"] == SESSION
+    attacker = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
+    assert attacker["attacker_score"] == 85 and attacker["worst_session_score"] == 55
+    assert attacker["version"] == 2
+
+
+def test_a_write_between_read_and_save_is_retried_with_the_new_data(db, monkeypatch):
+    _session(db, login_success=False, downloads_count=0)
+    real_read = handler._read_attacker
+    calls = []
+
+    def read_then_someone_else_writes(table, ip):
+        item = real_read(table, ip)
+        if not calls:  # the first time only: another run saves in between
+            table.put_item(
+                Item={
+                    "ip": ip,
+                    "kind": "attacker",
+                    "worst_session_id": "use1-000000000099",
+                    "worst_session_score": 60,
+                    "worst_session_start_ts": "2026-12-04T09:00:00.000000Z",
+                    "sensors_seen": ["use1"],
+                    "sessions_count": 1,
+                    "last_seen": "2026-12-04T09:01:00.000000Z",
+                    "version": 7,
+                }
+            )
+        calls.append(item)
+        return item
+
+    monkeypatch.setattr(handler, "_read_attacker", read_then_someone_else_writes)
+    out = _run(rules={"techniques": [], "technique_points": 0}, reputation=None)
+
+    assert len(calls) == 2  # read, conflict, read again, saved
+    assert out["attacker_score"] == 60 + 0 + 5  # their worst session; use1 + euw1
+    attacker = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
+    assert (
+        attacker["version"] == 8 and attacker["worst_session_id"] == "use1-000000000099"
+    )
+
+
+def test_endless_conflicts_end_in_an_error_step_functions_retries(db, monkeypatch):
+    _session(db)
+    real_read = handler._read_attacker
+
+    def always_changed(table, ip):
+        item = real_read(table, ip)
+        table.update_item(
+            Key={"ip": ip},
+            UpdateExpression="SET version = if_not_exists(version, :zero) + :one",
+            ExpressionAttributeValues={":zero": 0, ":one": 1},
+        )
+        return item
+
+    monkeypatch.setattr(handler, "_read_attacker", always_changed)
+    with pytest.raises(handler.ConcurrentUpdate):
+        _run()
+
+
+def test_history_cap_keeps_the_newest_sessions(db, monkeypatch):
+    monkeypatch.setattr(handler, "MAX_HISTORY", 2)
+    _session(
+        db,
+        "use1-000000000001",
+        "use1",
+        "2026-12-01T11:00:00.000000Z",
+        analysis={"session_score": 60},
+    )  # oldest
+    _session(
+        db,
+        "use1-000000000002",
+        "use1",
+        "2026-12-03T11:00:00.000000Z",
+        analysis={"session_score": 20},
+    )
+    _session(db, login_success=False, downloads_count=0)  # newest: 2026-12-04
+    out = _run(rules={"techniques": [], "technique_points": 0})
+    assert out["worst_session_id"] == "use1-000000000002"  # the oldest one fell off
