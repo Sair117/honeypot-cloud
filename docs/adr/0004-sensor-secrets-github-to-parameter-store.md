@@ -1,6 +1,7 @@
 # 4. Sensor secrets: kept in GitHub, copied to Parameter Store by the approved deploy, read by each sensor at boot
 
-- **Status:** Accepted (PR #16, 2026-11-30). Built in PR #19
+- **Status:** Accepted (PR #16, 2026-11-30). Built in PR #19. The hub's API
+  keys take the same route ([ADR-0005](0005-hub-secrets-same-route.md))
 - **Date:** 2026-11-30
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
