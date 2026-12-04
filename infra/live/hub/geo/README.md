@@ -23,13 +23,19 @@ like every stack under `infra/live/`.
 
 ## Setup after the first apply (once)
 
-1. Put the MaxMind values in the hub's Parameter Store as `SecureString`
-   (Member 2 types them; never commit them):
-   - `/hp/geoip/account-id`
-   - `/hp/geoip/license-key`
-2. Run the updater once, rather than waiting for Wednesday:
-   `aws lambda invoke --function-name hp-geoip-update out.json`, then check
-   `out.json` lists both editions.
+1. The MaxMind values reach Parameter Store through the approved deploy
+   ([ADR-0005](../../../../docs/adr/0005-hub-secrets-same-route.md)): Member 2
+   sends them privately to the repo admin, who stores them as the `prod`
+   secrets `MAXMIND_ACCOUNT_ID` and `MAXMIND_LICENSE_KEY`. The next deploy
+   writes them to `/hp/geoip/account-id` and `/hp/geoip/license-key`. Never
+   commit them, and nobody types them into the console.
+2. Run the updater once, rather than waiting for Wednesday: in the console,
+   Lambda → `hp-geoip-update` → **Test** with `{}`, or
+   `aws lambda invoke --function-name hp-geoip-update out.json`. The result
+   lists both editions. HTTP 401 from MaxMind means the account ID and key
+   don't match; fix the secret, redeploy, and run it again.
+
+Done on 2026-12-04: the first run downloaded both editions.
 
 Until then, `hp_geo.lookup()` returns empty geo fields; it never fails.
 

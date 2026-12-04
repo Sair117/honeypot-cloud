@@ -32,7 +32,7 @@ REGION=us-east-1
 # and the parameter's name (never its value) in the stack that reads it.
 PARAMS=(
   "geoip MAXMIND_ACCOUNT_ID  /hp/geoip/account-id  digits"
-  "geoip MAXMIND_LICENSE_KEY /hp/geoip/license-key token"
+  "geoip MAXMIND_LICENSE_KEY /hp/geoip/license-key maxmind_key"
 )
 
 MAX_BYTES=4096 # the most a standard-tier parameter holds
@@ -64,6 +64,14 @@ check() {
     problem "$name is over $MAX_BYTES bytes (the standard-tier limit)"
     return 1
   fi
+  # A key pasted twice in a row passes a pattern, so check that first. No
+  # real key is the same text twice.
+  local half=$((${#value} / 2))
+  if [ "$kind" != digits ] && [ $((${#value} % 2)) -eq 0 ] &&
+    [ "${value:0:half}" = "${value:half}" ]; then
+    problem "$name is the same text twice: paste it once"
+    return 1
+  fi
   case "$kind" in
     digits)
       [[ "$value" =~ ^[0-9]{1,12}$ ]] && return 0
@@ -72,6 +80,12 @@ check() {
     token)
       [[ "$value" =~ ^[A-Za-z0-9_-]{16,128}$ ]] && return 0
       problem "$name must be 16 to 128 letters, digits, _ or - (no spaces, quotes or line breaks)"
+      ;;
+    maxmind_key)
+      # MaxMind keys are 40 characters today (16 for old ones). Up to 64
+      # leaves room, and still refuses two keys run together (80).
+      [[ "$value" =~ ^[A-Za-z0-9_-]{16,64}$ ]] && return 0
+      problem "$name must be 16 to 64 letters, digits, _ or - (one key, no spaces, quotes or line breaks)"
       ;;
     *)
       problem "$name has an unknown check '$kind' in PARAMS"
