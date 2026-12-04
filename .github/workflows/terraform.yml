@@ -289,6 +289,15 @@ jobs:
           SENSOR_APS1_PERSONA: ${{ secrets.SENSOR_APS1_PERSONA }}
           SENSOR_APS1_USERDB: ${{ secrets.SENSOR_APS1_USERDB }}
 
+      # ADR-0005: the same route for the API keys Lambdas in the hub read at
+      # run time. gha-apply writes them in the hub itself; Terraform only
+      # knows their names. A bad value fails it, and the job stops here.
+      - name: Copy the hub's secrets to Parameter Store
+        run: bash .github/scripts/hub-secrets.sh sync
+        env:
+          MAXMIND_ACCOUNT_ID: ${{ secrets.MAXMIND_ACCOUNT_ID }}
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+
       - name: Compute image tags
         run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
 

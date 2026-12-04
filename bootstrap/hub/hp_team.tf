@@ -95,3 +95,44 @@ resource "aws_iam_role_policy" "hp_team_plan_locks" {
   role   = aws_iam_role.hp_team.id
   policy = data.aws_iam_policy_document.hp_team_plan_locks.json
 }
+
+# ReadOnlyAccess includes ssm:GetParameter*, and the aws/ssm key lets anyone
+# in the account decrypt. So without this, everyone who can get into hp-team
+# (and any AI agent working for them) could read the hub's API keys. Nobody
+# needs to: Terraform only names the parameters, and only the Lambda that
+# uses a key reads it (ADR-0005). The same two denies as gha-plan's
+# (github_oidc.tf; ADR-0004, decision 5).
+data "aws_iam_policy_document" "hp_team_no_secrets" {
+  # All four calls that return a value, and the paths above /hp/*, because a
+  # path query is checked against the path, not the parameters it returns.
+  statement {
+    sid     = "NeverReadProjectSecrets"
+    effect  = "Deny"
+    actions = ["ssm:GetParameter*"]
+    resources = [
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/",
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/hp",
+      "arn:aws:ssm:*:${var.hub_account_id}:parameter/hp/*",
+    ]
+  }
+
+  # Backstop: no decrypting through Parameter Store at all.
+  statement {
+    sid       = "NeverDecryptThroughSsm"
+    effect    = "Deny"
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = ["ssm.*.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "hp_team_no_secrets" {
+  name   = "no-secrets"
+  role   = aws_iam_role.hp_team.id
+  policy = data.aws_iam_policy_document.hp_team_no_secrets.json
+}
