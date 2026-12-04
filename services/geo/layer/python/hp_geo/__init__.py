@@ -13,11 +13,12 @@ The returned dict is the `geo` field of an `hp-sessions` item
 Where the databases come from: the weekly `hp-geoip-update` Lambda puts
 GeoLite2-City.mmdb and GeoLite2-ASN.mmdb in the hub's GeoIP bucket. On first
 use, this module copies them to /tmp and opens them; a warm Lambda reuses
-them, and re-fetches them once they are more than a day old.
+them, and re-fetches them once they are more than a day old. If either one
+couldn't be loaded, it tries again after 5 minutes instead.
 
 Configuration (environment variables of the Lambda using the layer):
 
-    HP_GEO_BUCKET   the GeoIP bucket (the geo stack's `bucket_name` output)
+    HP_GEO_BUCKET   the GeoIP bucket (the geo stack's `geoip_bucket_name` output)
     HP_GEO_PREFIX   key prefix of the databases (default "geoip/")
     HP_GEO_DIR      local directory for the databases (default /tmp/hp-geo)
 
@@ -50,6 +51,11 @@ FIELDS = ("country", "city", "lat", "lon", "asn", "as_org")
 # Re-fetch the databases when a warm Lambda's copy is older than this.
 # MaxMind publishes GeoLite2 updates twice a week; a day behind is fine.
 MAX_AGE_SECONDS = 24 * 60 * 60
+
+# After a load where a database was missing (not uploaded yet, or an S3
+# error), try again this much sooner, so a warm Lambda doesn't keep empty geo
+# fields for a day.
+RETRY_SECONDS = 5 * 60
 
 # Text fields are cut to this length, like every string in the data contract.
 MAX_TEXT = 256
@@ -129,7 +135,7 @@ def _number(value: Any) -> float | None:
 def _get_readers() -> dict[str, Any]:
     global _loaded_at
     with _lock:
-        if _readers and time.time() - _loaded_at < MAX_AGE_SECONDS:
+        if _readers and time.time() - _loaded_at < _max_age():
             return _readers
         directory = os.environ.get("HP_GEO_DIR", "/tmp/hp-geo")  # nosec B108
         os.makedirs(directory, exist_ok=True)
@@ -143,6 +149,11 @@ def _get_readers() -> dict[str, Any]:
         _readers.update(fresh)
         _loaded_at = time.time()
         return _readers
+
+
+def _max_age() -> float:
+    complete = all(reader is not None for reader in _readers.values())
+    return MAX_AGE_SECONDS if complete else RETRY_SECONDS
 
 
 def _open(edition: str, directory: str) -> Any:

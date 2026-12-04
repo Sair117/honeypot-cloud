@@ -211,3 +211,40 @@ def test_s3_failure_falls_back_to_the_local_copy(monkeypatch, tmp_path):
     monkeypatch.setenv("HP_GEO_BUCKET", "bucket-that-does-not-exist")
     _install(monkeypatch, tmp_path)  # local copies exist
     assert hp_geo.lookup(IP)["asn"] == 64496
+
+
+@mock_aws
+def test_a_failed_first_load_is_retried_after_minutes_not_a_day(monkeypatch, tmp_path):
+    """Review of #26: the parser may start before the updater has run."""
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    s3 = boto3.client("s3")
+    s3.create_bucket(Bucket="hp-geoip-test")
+    monkeypatch.setenv("HP_GEO_BUCKET", "hp-geoip-test")
+    opened = _install(monkeypatch, tmp_path, editions=())
+
+    # 1. Empty bucket: empty geo, and both readers None.
+    assert hp_geo.lookup(IP) == hp_geo.empty()
+    assert not opened
+
+    # 2. The updater uploads the files. Within the retry window, still cached.
+    for edition in hp_geo.EDITIONS:
+        s3.put_object(Bucket="hp-geoip-test", Key=f"geoip/{edition}.mmdb", Body=b"db")
+    assert hp_geo.lookup(IP) == hp_geo.empty()
+
+    # 3. After RETRY_SECONDS (far less than a day), the next lookup loads them.
+    monkeypatch.setattr(
+        hp_geo, "_loaded_at", hp_geo._loaded_at - hp_geo.RETRY_SECONDS - 1
+    )
+    assert hp_geo.lookup(IP)["country"] == "NL"
+    assert set(opened) == set(hp_geo.EDITIONS)
+
+
+def test_a_complete_load_is_kept_for_a_day(monkeypatch, tmp_path):
+    opened = _install(monkeypatch, tmp_path)
+    hp_geo.lookup(IP)
+    first = opened["GeoLite2-City"]
+    monkeypatch.setattr(
+        hp_geo, "_loaded_at", hp_geo._loaded_at - hp_geo.RETRY_SECONDS - 1
+    )
+    hp_geo.lookup(IP)
+    assert opened["GeoLite2-City"] is first  # not reloaded before MAX_AGE_SECONDS
