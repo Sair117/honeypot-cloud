@@ -79,6 +79,7 @@ repo**:
 | `infra/live/hub/ingestion/` | `infra/live/hub/ingestion/terraform.tfstate` |
 | `infra/live/hub/pipeline/` | `infra/live/hub/pipeline/terraform.tfstate` |
 | `infra/live/hub/platform/` | `infra/live/hub/platform/terraform.tfstate` |
+| `infra/live/hub/geo/` | `infra/live/hub/geo/terraform.tfstate` |
 | `infra/live/hub/tables/` | `infra/live/hub/tables/terraform.tfstate` |
 | `infra/live/spoke-b/platform/` | `infra/live/spoke-b/platform/terraform.tfstate` |
 | `infra/live/spoke-b/sensors/` | `infra/live/spoke-b/sensors/terraform.tfstate` |
