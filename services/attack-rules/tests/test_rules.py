@@ -92,9 +92,14 @@ EXAMPLES = {
             "unset HISTFILE",
             "export HISTFILE=/dev/null",
             "rm -f ~/.bash_history",
+            "rm -rf /root/.bash_history",
+            "rm ~/.bash_history",
             "> .bash_history",
+            "> ~/.bash_history",
+            "cat /dev/null > ~/.bash_history",
+            "echo hi >> x.bash_history",
         ],
-        ["cat .bash_history", "history"],
+        ["cat .bash_history", "ls -la ~/.bash_history", "history"],
     ),
     "T1222.002": (["chmod 777 x", "chmod +x x", "chattr -i /etc/x"], ["echo chmodded"]),
     "T1562.001": (
@@ -210,30 +215,81 @@ def test_the_static_check_catches_bad_patterns():
         assert _nested_unbounded(_p.parse(bad))
 
 
+# Hostile inputs, as (prefix, repeated unit): each is built at any size, so
+# the same input can be timed at 1 KB and at 4 KB.
 HOSTILE = [
-    "a" * 4096,
-    " " * 4096,
-    "/" * 4096,
-    "-" * 4096,
-    "./" * 2048,
-    "rm " * 1365,
-    "sh " * 1365,
-    "> " + "a" * 4094,
-    "rm -" + "a" * 4092,
-    "1." * 2048,
-    "a:" * 2048,
-    "A1+" * 1365,
-    "http://" + "a" * 4089,
+    ("", "a"),
+    ("", " "),
+    ("", "/"),
+    ("", "-"),
+    ("", ">"),
+    ("", "> "),
+    ("", "./"),
+    ("", "rm "),
+    ("", "rm -"),
+    ("", "sh "),
+    ("> ", "a"),
+    ("rm -", "a"),
+    ("", "1."),
+    ("", "a:"),
+    ("", "A1+"),
+    ("http://", "a"),
 ]
+
+
+def _hostile(prefix: str, unit: str, size: int) -> str:
+    return (prefix + unit * size)[:size]
+
+
+def _seconds(pattern, text: str, loops: int = 5) -> float:
+    """Best of 3, per call, of search() and sub() on `text`."""
+    best = float("inf")
+    for _ in range(3):
+        start = time.perf_counter()
+        for _ in range(loops):
+            pattern.search(text)
+            pattern.sub("", text)
+        best = min(best, (time.perf_counter() - start) / loops)
+    return best
 
 
 @pytest.mark.parametrize("name, pattern", _all_patterns())
 def test_patterns_are_fast_on_hostile_input(name, pattern):
-    start = time.perf_counter()
-    for text in HOSTILE:
-        pattern.search(text)
-        pattern.sub("", text)
-    assert time.perf_counter() - start < 0.5, f"{name} is slow"
+    for prefix, unit in HOSTILE:
+        assert _seconds(pattern, _hostile(prefix, unit, 4096), loops=1) < 0.05, (
+            f"{name} is slow on {unit!r}"
+        )
+
+
+# Polynomial backtracking (a quadratic pattern) has no nested repeat, so the
+# static check can't see it. Its time grows about 16x when the input grows 4x;
+# a linear pattern's grows about 4x. Comparing 1 KB with 4 KB of the same input
+# catches it on any machine, however fast (review of #27).
+MAX_GROWTH = 8
+TOO_FAST_TO_MATTER = 0.0002  # seconds per call at 4 KB
+
+
+def _growth(pattern, prefix: str, unit: str) -> float | None:
+    small = _seconds(pattern, _hostile(prefix, unit, 1024))
+    large = _seconds(pattern, _hostile(prefix, unit, 4096))
+    if large < TOO_FAST_TO_MATTER:
+        return None  # timer noise would dominate, and it's fast anyway
+    return large / small
+
+
+@pytest.mark.parametrize("name, pattern", _all_patterns())
+def test_patterns_grow_linearly(name, pattern):
+    for prefix, unit in HOSTILE:
+        growth = _growth(pattern, prefix, unit)
+        assert growth is None or growth < MAX_GROWTH, (
+            f"{name} grows {growth:.1f}x on {unit!r}: quadratic?"
+        )
+
+
+def test_the_growth_check_catches_a_quadratic_pattern():
+    # The T1070.003 pattern before the fix.
+    old = re.compile(r"(?:\brm|>)\s*(?:-\w+\s+)?[^\s;|&]*\.bash_history\b")
+    assert _growth(old, "", ">") > MAX_GROWTH
 
 
 def test_only_the_first_4kb_is_matched():
@@ -326,6 +382,13 @@ def test_evidence_is_truncated():
 def test_malformed_events_are_skipped(event):
     result = rules.analyse([event])
     assert result["commands_total"] == 0 and result["techniques"] == []
+
+
+def test_a_login_is_tagged_but_not_counted_twice():
+    # The session score gives a login its own 15 points (review of #27).
+    result = rules.analyse([_ev("cowrie.login.success")])
+    assert [t["id"] for t in result["techniques"]] == ["T1078"]
+    assert result["technique_points"] == 0
 
 
 def test_points_add_up_and_cap():

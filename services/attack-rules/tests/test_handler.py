@@ -128,7 +128,7 @@ def test_tags_a_session_and_records_unmatched(tables):
         and out["commands_matched"] == 2
         and out["unmatched_count"] == 2
     )
-    assert out["technique_points"] == 2 + 2 + 10
+    assert out["technique_points"] == 2 + 10  # T1082 + T1105; T1078 adds no points
 
     hello = _summary(tables, "echo hello")
     assert hello["count"] == 1 and hello["ip_count"] == 1 and hello["kind"] == "pattern"

@@ -34,6 +34,11 @@ MAX_PATTERN = 512  # characters of a normalized unmatched command
 SEVERITY_POINTS = {"low": 2, "medium": 5, "high": 10}
 TECHNIQUES_CAP = 25
 
+# Tagged, but worth no technique points: the session score already gives a
+# successful login its own 15 points, so T1078 would count it twice
+# (review of #27).
+UNSCORED = frozenset({"T1078"})
+
 # Brute force: this many failed logins in one session or more.
 BRUTE_FORCE_MIN_FAILURES = 5
 
@@ -230,7 +235,9 @@ COMMAND_RULES: tuple[Rule, ...] = (
         "defense-evasion",
         "medium",
         r"\bhistory\s+-c\b|\bunset\s+HISTFILE\b|\bHISTFILE=/dev/null|\bHISTSIZE=0\b"
-        + r"|(?:\brm|>)\s*(?:-\w+\s+)?[^\s;|&]*\.bash_history\b",
+        # Bounded repeats only: with * here, search() restarting at every
+        # ">" made this quadratic (review of #27).
+        + r"|(?:\brm|>)\s{0,16}(?:-\w{1,16}\s{1,16})?[^\s;|&>]{0,256}\.bash_history\b",
     ),
     _rule(
         "T1222.002",
@@ -374,9 +381,17 @@ def severity(technique_id: str) -> str:
 
 
 def technique_points(techniques: list[dict]) -> int:
-    """The session score's techniques part: severity points, capped at 25."""
+    """The session score's techniques part: severity points, capped at 25.
+
+    Techniques in UNSCORED are tagged but add no points.
+    """
     return min(
-        TECHNIQUES_CAP, sum(SEVERITY_POINTS[severity(t["id"])] for t in techniques)
+        TECHNIQUES_CAP,
+        sum(
+            SEVERITY_POINTS[severity(t["id"])]
+            for t in techniques
+            if t["id"] not in UNSCORED
+        ),
     )
 
 

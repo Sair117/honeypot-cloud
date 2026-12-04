@@ -481,7 +481,8 @@ Each item shows the proposal and the owner. Tick it, or change it, in this PR.
 - [ ] **Technique severity weights** within the 25-point techniques budget.
   Member 2 proposes the table. *(M2)*
   - **Proposed** (`services/attack-rules/README.md`): low 2, medium 5,
-    high 10 points per technique, summed and capped at 25.
+    high 10 points per technique, summed and capped at 25. T1078 (valid
+    accounts) is tagged but scores 0, since `login` already gives 15.
 - [ ] **Normalization placeholders** for unmatched commands. *(M2)*
   - **Proposed:** the section 5 table as written, with IPs including an
     optional `:port`, and `<BLOB>` only for runs that look encoded (digits and

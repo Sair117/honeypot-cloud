@@ -76,11 +76,17 @@ medium **5**, high **10**, summed per session and **capped at 25**, the
 techniques budget of the session score. Two high-severity techniques
 (say a download and an SSH key) reach 20; a third, or a mix, reaches the cap.
 Discovery alone stays small: `uname`, `whoami` and `ls` give 6.
+**T1078 (a successful login) is tagged but adds 0 points**: the session score
+already gives the login its own 15 (`UNSCORED` in `rules.py`).
 
 **Adding a rule:** add it to `COMMAND_RULES`, add positive and negative
 examples to `EXAMPLES` in `tests/test_rules.py` (the tests fail without them),
 and run the tests. Use the `_START`/`_END` word guards, and never nest
-unbounded repeats such as `(\w+\s)+`: the ReDoS test rejects them.
+unbounded repeats such as `(\w+\s)+`: the ReDoS test rejects them. Prefer
+bounded repeats (`{0,256}`) after a token that can appear many times (such
+as `>`): a second test times each pattern on 1 KB and 4 KB of hostile input
+and fails if the time grows more than 8x, which is how quadratic backtracking
+shows up.
 
 ## Unmatched commands and coverage
 
