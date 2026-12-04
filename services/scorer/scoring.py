@@ -32,13 +32,6 @@ MULTI_SENSOR_MAX = 10
 ATTACKER_MAX = SESSION_MAX + REPUTATION_MAX + MULTI_SENSOR_MAX  # 100
 
 WINDOW = timedelta(days=7)
-
-# A stored attacker item this recent may hold sessions that the by-ip history
-# doesn't show yet (another run scoring at the same moment, or index lag).
-# Anything older is already in the history, so only a fresh item's sensors and
-# session count are merged (review of #28). The workflow waits 60-90 s and
-# index lag is under a second, so 10 minutes is generous.
-FRESH = timedelta(minutes=10)
 INGRESS_TRANSFER = "T1105"
 
 
@@ -131,16 +124,20 @@ def summarize_history(
 def fold_stored(summary: dict, stored: dict | None, now: datetime) -> dict:
     """Merge what the IP's hp-attackers item already holds into `summary`.
 
-    Two sessions from one IP can be scored at the same moment, and neither
-    sees the other's analysis (the by-ip index is also eventually
-    consistent). The item read with ConsistentRead, under the version check
-    in handler.py, carries what earlier runs found, so nothing is lost:
-    - its worst session, if that session started within the last 7 days
-      (its start time is stored, so this is exact);
-    - its sensors and session count, only if the item was scored within
-      FRESH. The stored list doesn't say when each sensor was hit, so an
-      older item would keep sensors past 7 days for an IP that returns
-      weekly; and anything older is in the history already.
+    Two sessions from one IP can be scored at the same moment. The other
+    run's analysis is written milliseconds before its attacker item, so the
+    by-ip index (eventually consistent) may not show it yet. The item, read
+    with ConsistentRead under the version check in handler.py, does:
+    - its worst session counts if that session started within the last
+      7 days (its start time is stored, so this is exact);
+    - its last_seen, if within 7 days (a maximum, so always safe).
+
+    Its sensors and session count are never merged. The parser writes every
+    session's item (sensor, start time) when the session closes, 60-90 s
+    before the workflow scores it, so the history already holds them. The
+    stored list also doesn't say when each sensor was hit, so merging it
+    would keep a sensor past 7 days for an IP that keeps coming back (review
+    of #28).
     """
     if not isinstance(stored, dict):
         return summary
@@ -163,17 +160,6 @@ def fold_stored(summary: dict, stored: dict | None, now: datetime) -> dict:
     last = stored.get("last_seen")
     if isinstance(last, str) and last >= since:
         merged["last_seen"] = max(filter(None, [merged["last_seen"], last]))
-
-    scored = stored.get("scored_at")
-    if isinstance(scored, str) and scored >= _iso(now - FRESH):
-        sensors = stored.get("sensors_seen")
-        if isinstance(sensors, (list, set)):
-            merged["sensors_seen"] = sorted(
-                set(merged["sensors_seen"]) | {s for s in sensors if isinstance(s, str)}
-            )
-        merged["sessions_count"] = max(
-            merged["sessions_count"], _int(stored.get("sessions_count"))
-        )
     return merged
 
 

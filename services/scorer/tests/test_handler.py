@@ -295,6 +295,8 @@ def test_a_session_scored_without_seeing_the_other_keeps_the_higher_score(
 
 def test_a_write_between_read_and_save_is_retried_with_the_new_data(db, monkeypatch):
     _session(db, login_success=False, downloads_count=0)
+    # The other run's session: the parser wrote it 60-90 s before either run.
+    _session(db, "use1-000000000099", "use1", "2026-12-04T09:00:00.000000Z")
     real_read = handler._read_attacker
     calls = []
 
@@ -394,6 +396,41 @@ def test_old_sensors_drop_out_for_an_ip_that_returns_weekly(db):
     assert day0_out["attacker_breakdown"]["multi_sensor"] == 10
     at(6, "use1", 4)
     out = at(12, "use1", 5)
+
+    assert out["sensors_seen"] == ["use1"]
+    assert out["attacker_breakdown"]["multi_sensor"] == 0
+    attacker = db.Table("hp-attackers").get_item(Key={"ip": IP})["Item"]
+    assert attacker["sessions_count"] == 2 and attacker["sensors_seen"] == ["use1"]
+
+
+def test_old_sensors_drop_out_for_an_ip_scored_every_few_minutes(db):
+    """Review of #28: every run writes scored_at, so for an IP scored at least
+    every 10 minutes a "fresh" stored item always existed, and its sensor
+    list was carried forward for good. Here: all 3 sensors at T0, then use1
+    9 minutes apart either side of T0 + 7 days."""
+    from datetime import timedelta
+
+    t0 = NOW - timedelta(days=8)
+
+    def at(when, sensor, n):
+        session_id = f"{sensor}-{n:012x}"
+        start = when.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+        _session(db, session_id, sensor, start, login_success=False, downloads_count=0)
+        event = {
+            "session_id": session_id,
+            "src_ip": IP,
+            "rules": {"techniques": [], "technique_points": 0},
+        }
+        return handler.handler(event, None, now=when + timedelta(minutes=5))
+
+    at(t0, "use1", 1)
+    at(t0, "euw1", 2)
+    at(t0, "aps1", 3)
+    # Scored at T0 + 7 days - 5 min: the T0 sessions are still in the window.
+    before = at(t0 + timedelta(days=7, minutes=-10), "use1", 4)
+    assert before["attacker_breakdown"]["multi_sensor"] == 10
+    # Scored 9 minutes later: the T0 sessions are now older than 7 days.
+    out = at(t0 + timedelta(days=7, minutes=-1), "use1", 5)
 
     assert out["sensors_seen"] == ["use1"]
     assert out["attacker_breakdown"]["multi_sensor"] == 0

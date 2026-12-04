@@ -69,19 +69,21 @@ breakdowns, `verified`, `technique_ids`, `abuse_confidence`,
   and the workflow retries.
 - It reads at most 1,000 of an IP's sessions, the **newest** ones, through
   the `by-ip` index (Query only). Past the cap, `sessions_count` means "at
-  least".
+  least", and a sensor hit only before those 1,000 is missed (the score can
+  only come out lower).
 - **Sessions from one IP scored at the same moment can't overwrite each
   other** (review of #28). Bots open several connections at once, and
-  neither run may see the other's `analysis` (the `by-ip` index is also
-  eventually consistent). So the attacker item is written under an
-  optimistic lock:
+  neither run may see the other's `analysis`: it's written milliseconds
+  before the attacker item, and the `by-ip` index is eventually consistent.
+  So the attacker item is written under an optimistic lock:
   1. read the item with `ConsistentRead`, and the IP's 7-day history;
   2. merge them (`scoring.fold_stored`): the item's worst session counts if
-     it started within 7 days (its start time is stored, so this is exact);
-     its sensors and session count count only if the item was scored in the
-     last 10 minutes (`FRESH`). The stored sensor list has no per-sensor
-     times, so an older item would keep sensors past 7 days for an IP that
-     returns weekly, and anything older is in the history already;
+     it started within 7 days (its start time is stored, so this is exact),
+     and its `last_seen`. Its sensors and session count are never merged:
+     the parser writes every session's item when it closes, 60–90 s before
+     scoring, so the history already has them. The stored list has no
+     per-sensor times, so merging it would keep a sensor past 7 days for an
+     IP that keeps coming back;
   3. write only if `version` is still the one read, setting `version + 1`;
   4. if another run wrote first, start again with its data (up to 5 tries,
      then `ConcurrentUpdate`, and Step Functions retries the step).
