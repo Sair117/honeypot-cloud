@@ -21,7 +21,6 @@ resource "aws_s3_bucket" "raw" {
   #checkov:skip=CKV_AWS_18:Access logs need a second bucket; every write is already a versioned object and CloudTrail covers the API calls
   #checkov:skip=CKV_AWS_144:Raw logs are re-creatable research data; cross-region replication doubles storage cost for no benefit
   #checkov:skip=CKV_AWS_145:SSE-S3 is enough; customer-managed KMS keys are on the never-use list (plan.md, cost guardrails)
-  #checkov:skip=CKV2_AWS_62:Event notifications to SQS arrive on Day 4 (plan.md, Member 1)
 
   # Raw logs are the project's data: they can't be re-collected.
   # (conventions.md: prevent_destroy on raw logs. Teardown removes it on purpose.)
