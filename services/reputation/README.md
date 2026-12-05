@@ -57,11 +57,17 @@ Output, which the scorer reads as `reputation`:
 
 ## Setup
 
-The key takes the same route as the MaxMind key (ADR-0005): a `prod`
-secret, copied by `hub-secrets.sh` to Parameter Store as
-`/hp/reputation/abuseipdb-key`. That needs one row in `hub-secrets.sh`
-(@Sair117). Until then, every lookup is "unknown" and the refresh does
-nothing.
+The key takes the same route as the MaxMind key
+([ADR-0005](../../docs/adr/0005-hub-secrets-same-route.md)): the `prod`
+secret `ABUSEIPDB_API_KEY`, copied by `.github/scripts/hub-secrets.sh` in the
+approved deploy to Parameter Store as `/hp/reputation/abuseipdb-key`. Until
+it's there, every lookup is "unknown" and the refresh does nothing. Once it
+is, lookups use it at once ("no key" is never cached), and the blacklist
+fills at the next 01:00 UTC run.
+
+**Rotating the key:** generate a new one on AbuseIPDB (the old one stops
+working at once), update the `prod` secret, then run the deploy. The
+functions pick it up within 15 minutes.
 
 ## Tests
 
