@@ -6,7 +6,7 @@ by CI, like every stack under `infra/live/`. It grows with the schedule:
 | Day | Adds |
 |---|---|
 | 5 | `hp-attack-rules`: ATT&CK tagging and unmatched-command counts ([`services/attack-rules`](../../../../services/attack-rules/README.md)) |
-| 5 | `hp-reputation` (to come) |
+| 5 | `hp-reputation` and `hp-reputation-blacklist`: AbuseIPDB reputation with a 7-day cache and a daily blacklist ([`services/reputation`](../../../../services/reputation/README.md)) |
 | 6 | `hp-scorer`: session and attacker scores, saved to `analysis` and hp-attackers ([`services/scorer`](../../../../services/scorer/README.md)) |
 | 7 | The Step Functions workflow that calls them (to come) |
 
@@ -45,3 +45,14 @@ Don't print `out.json` raw in a terminal: the evidence is attacker text
 | Writes | `hp-sessions` (`UpdateItem` of `analysis`), `hp-attackers` (`GetItem` and `UpdateItem`, under a version lock) |
 | Logs | `/aws/lambda/hp-scorer`, kept 7 days |
 | Invoked by | The workflow (Day 7). Nothing else triggers it |
+
+## hp-reputation and hp-reputation-blacklist
+
+| Setting | Value |
+|---|---|
+| Runtime | `python3.13`, `arm64`, 256 MB; 30 s (lookup) and 300 s (blacklist) timeouts |
+| Reads | Parameter Store `/hp/reputation/abuseipdb-key` (`GetParameter`, that one name only) |
+| Reads and writes | `hp-reputation` (`GetItem`, `PutItem`, `BatchWriteItem`) |
+| Calls out | `api.abuseipdb.com` over HTTPS |
+| Logs | `/aws/lambda/hp-reputation` and `/aws/lambda/hp-reputation-blacklist`, kept 7 days |
+| Invoked by | The workflow (`hp-reputation`); the daily 01:00 UTC schedule (`hp-reputation-blacklist`) |
