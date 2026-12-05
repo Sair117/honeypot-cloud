@@ -1,0 +1,16 @@
+hp-api: {{ .Values.api.replicas }} replica(s), ClusterIP only (http://hp-api.{{ .Release.Namespace }}.svc.cluster.local:8000).
+{{- if .Values.grafana.enabled }}
+
+Grafana (NodePort {{ .Values.grafana.nodePort }}), never public. From your laptop, a tunnel to
+that port on either k3s node:
+
+  aws ssm start-session --target <a k3s node's instance id> --region {{ .Values.awsRegion }} \
+    --document-name AWS-StartPortForwardingSession \
+    --parameters portNumber={{ .Values.grafana.nodePort }},localPortNumber=3000
+
+Then open http://localhost:3000 and sign in as admin. The password, on the
+k3s server (Session Manager shell):
+
+  sudo k3s kubectl -n {{ .Release.Namespace }} get secret hp-grafana-admin \
+    -o jsonpath='{.data.admin-password}' | base64 -d; echo
+{{- end }}

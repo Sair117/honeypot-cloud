@@ -1,0 +1,10 @@
+# Placeholder values for checking the chart without a cluster
+# (.github/scripts/helm-checks.sh). Not a real registry: 111111111111 is a
+# made-up account, and the tags point at nothing.
+registry: 111111111111.dkr.ecr.us-east-1.amazonaws.com
+api:
+  image:
+    tag: tree-0123456789ab
+grafana:
+  image:
+    tag: tree-ba9876543210

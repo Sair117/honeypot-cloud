@@ -85,6 +85,7 @@ services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, cove
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
+deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 ```
 
 More folders (`infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the
