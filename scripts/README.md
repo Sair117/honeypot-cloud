@@ -1,0 +1,140 @@
+# scripts
+
+Test input for the pipeline. Owner: Member 1 (@mr-kraken2411).
+
+| Script | What it does |
+|---|---|
+| `synthetic_attack.py` | Writes made-up attack sessions as raw log objects, with the S3 messages and the expected results |
+| `replay.py` | Points the parser at raw log objects again, by sending the S3 event message for each key |
+| `rawlog.py` | The shared format: keys, `{"log": ...}` lines, the S3 message ([data contract](../docs/data-contract.md) section 3) |
+
+Python 3.13, standard library only. `replay.py` needs `boto3` only for
+`--list`, `--send` and `--upload`. Neither script downloads or opens a real
+log object, or prints log content.
+
+CI doesn't lint or test this folder. Run the self-tests after any change (no
+AWS needed):
+
+```powershell
+python -I scripts/synthetic_attack.py --self-test
+python -I scripts/replay.py --self-test
+```
+
+The first one also checks the expected scores below against the real
+`services/attack-rules/rules.py` and `services/scorer/scoring.py`.
+
+## Synthetic attacks (offline)
+
+```powershell
+python -I scripts/synthetic_attack.py
+python -I scripts/synthetic_attack.py --seed 2 --start 2026-12-06T10:00:00Z --cases shell,download
+```
+
+Output, in `scripts/out/synthetic/` (gitignored):
+
+```
+raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-SYNxxxxx.jsonl.gz   the objects
+messages/000001.json ...                               one S3 event message per object, in send order
+manifest.json                                          files, sessions and attackers with expected results
+```
+
+- The same `--seed` and `--start` give the same files. A new value of either
+  gives new session IDs.
+- `--start` defaults to 2 hours ago, so sessions are inside the scorer's 7-day
+  window and already old enough for the 30-minute sweeper.
+
+**Expected results** (also in `manifest.json`):
+
+| Case | Sensors | Gated | Session score | Attacker score | Blocked | Alert | What it checks |
+|---|---|---|---|---|---|---|---|
+| `scan` | each | no | – | – | no | no | Connect and close only |
+| `bruteforce_failed` | each | no | – | – | no | no | 6 failed logins don't pass the gate |
+| `shell` | each | yes | 19 | 19 | no | no | Commands, an unmatched one, `command.failed`, `direct-tcpip`, an unlisted event |
+| `bruteforce_success` | use1 | yes | 17 | 17 | no | no | 5 failures then success (T1110.001) |
+| `download` | euw1 | yes | 50 | 50 | no | no | `file_download`, `.failed`, `file_upload` |
+| `high_risk` | all 3, one IP | yes | 17, 17, 60 | **70** | **yes** | **yes** | Multi-sensor points and the threshold |
+| `unverified` | all 3, one IP | yes | 17, 17, 60 | **70** | **no** | yes | Every event names another sensor |
+| `malformed` | aps1 | yes | 17 | 17 | no | no | 2 bad lines are skipped, the rest is kept |
+| `oversized` | use1 | yes | 17 | 17 | no | no | 8,000-character command, 4,000-character username |
+| `duplicate` | euw1 | yes | 17 | 17 | no | no | Two objects with the same lines: nothing doubles |
+| `out_of_order` | aps1 | yes | 17 | 17 | no | no | `closed` arrives first, alone; the gate must still pass once the rest arrives |
+| `midnight` | use1 | yes | 17 | 17 | no | no | The key has the first line's day |
+| `no_closed` | euw1 | yes | 17 | 17 | no | no | The sweeper closes it (`status: "swept"`) |
+
+Attacker scores are the final ones, once all of an IP's sessions are scored.
+Reputation counts 0, because `hp-reputation` treats documentation IPs as "not
+a public IP". So 70 is the most a synthetic IP can reach: a 60-point session
+plus all 3 sensors.
+
+## Replay
+
+Without `--send` or `--upload`, nothing leaves your machine.
+
+```powershell
+# The synthetic files
+python -I scripts/replay.py --from-folder scripts/out/synthetic --show-keys
+
+# Objects the sensors already uploaded. Both aws commands: Account A (hp-team, read-only)
+$env:HP_RAW_BUCKET = aws s3api list-buckets --query "Buckets[?starts_with(Name, 'hp-raw-logs-')].Name" --output text
+mkdir -Force scripts/out | Out-Null
+aws s3 ls "s3://$env:HP_RAW_BUCKET/raw/use1/2026-12-05/" --recursive > scripts/out/keys.txt
+python -I scripts/replay.py --keys-file scripts/out/keys.txt
+
+# The messages as files, for tests
+python -I scripts/replay.py --keys-file scripts/out/keys.txt --out scripts/out/replay-messages
+```
+
+`--sensor` and `--day` filter any source. `--list --day 2026-12-05` asks S3
+for the keys itself (needs `boto3`).
+
+The bucket name has a random suffix: keep it in the environment variable,
+never in a file, issue or PR.
+
+## Writing to AWS
+
+**You can't with `hp-team`: it is read-only.** The raw bucket's policy lets
+only the three sensor roles `PutObject`, and `hp-team` has neither
+`s3:PutObject` there nor `sqs:SendMessage`. `--upload` and `--send` then stop
+with "Permission missing" (exit code 3). Today the hub's owner (@Sair117) can
+run them with hub admin credentials; another route is an
+[open question](../docs/open-questions.md).
+
+Both commands act on **Account A** and need `boto3` (in a virtual environment,
+because `python -I` ignores per-user packages) and `HP_RAW_BUCKET`:
+
+```powershell
+# New synthetic objects: upload only. S3 queues each one by itself.
+python -I scripts/replay.py --from-folder scripts/out/synthetic --upload
+
+# Objects already in the bucket: queue them again.
+python -I scripts/replay.py --keys-file scripts/out/keys.txt --send
+```
+
+- `--upload` accepts only `SYN`-marked files, so it can't overwrite a sensor's
+  object.
+- `--send` is for objects that are already there. For a key that isn't, the
+  parser fails 3 times and the message lands in the dead-letter queue.
+- Replaying is safe to repeat: the parser's writes are idempotent, and Step
+  Functions ignores a second execution with the same session ID. To see a new
+  analysis run, make new synthetic sessions (new `--seed`).
+
+## Before you upload synthetic data
+
+Synthetic objects go into the real `raw/<sensor>/` prefixes and mix with real
+data. The parser takes the sensor from the key, so they count as that sensor's.
+
+- **How to tell them apart:** the source IP is in `192.0.2.0/24`,
+  `198.51.100.0/24` or `203.0.113.0/24`, which no real attacker can have. The
+  `SYN` at the start of the key's uuid helps to find the objects, but a real
+  random uuid can start with it too. `manifest.json` lists the exact keys.
+- **What they trigger:** `high_risk` puts a documentation IP on the blocklist
+  for 7 days, and `high_risk` and `unverified` ask for an alert email (sent
+  once `hp-alerter` exists). Leave them out with `--cases` if that isn't
+  wanted.
+- **What they skew:** session counts, region comparisons, technique totals and
+  the unmatched-command coverage. Exclude the documentation ranges in the
+  report's analysis.
+- **Who cleans up:** raw and enriched objects expire after 45 days (the
+  bucket's lifecycle; sensors can't delete). `hp-events` items expire after 30
+  days. Items in `hp-sessions`, `hp-attackers` and `hp-unmatched` stay until
+  someone with write access deletes them, or until teardown.

@@ -67,7 +67,7 @@ docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
 .github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, Python checks, terraform test on every PR). See docs/conventions.md
 infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
-infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor (Day 4 adds SQS + DLQ)
+infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor; Day 4: S3 -> queue hp-raw-events + DLQ and its alarm (@mr-kraken2411)
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management, the CloudTrail bucket for all accounts + the hub's trail (ADR-0006) (@Sair117)
 infra/live/hub/tables/     Day 2: the five DynamoDB tables from the data contract (@ArhamKhalid1)
 infra/live/hub/geo/        Day 4: hp-geo layer, GeoIP bucket, weekly hp-geoip-update Lambda (@ArhamKhalid1)
@@ -85,7 +85,8 @@ services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, cove
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
+scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
 ```
 
-More folders (`infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the
+More folders (`infra/live/spoke-*/`, `services/`, `deploy/`) arrive as the
 schedule reaches them. See [conventions](docs/conventions.md#repository-layout).
