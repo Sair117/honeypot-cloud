@@ -39,6 +39,10 @@ class QuotaExceeded(ApiError):
     """HTTP 429: the daily quota for this endpoint is used up."""
 
 
+class Unauthorized(ApiError):
+    """HTTP 401 or 403: AbuseIPDB refused the key (for example, it was rotated)."""
+
+
 def check(ip: str, key: str, max_age_days: int = 90) -> dict:
     """{"abuse_confidence": 0-100, "total_reports": n} for one IP."""
     query = urllib.parse.urlencode({"ipAddress": ip, "maxAgeInDays": max_age_days})
@@ -85,6 +89,8 @@ def _get(url: str, key: str) -> dict:
         except urllib.error.HTTPError as error:
             if error.code == 429:
                 raise QuotaExceeded("HTTP 429") from None
+            if error.code in (401, 403):
+                raise Unauthorized(f"HTTP {error.code}") from None
             if error.code < 500 or attempt == RETRIES:
                 raise ApiError(f"HTTP {error.code}") from None
         except (urllib.error.URLError, TimeoutError) as error:

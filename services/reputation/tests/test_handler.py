@@ -224,3 +224,77 @@ def test_the_key_is_read_once_and_reused(aws, key, monkeypatch):
     _run(ip="203.0.113.1")
     boto3.client("ssm").delete_parameter(Name=KEY_PARAM)
     assert _run(ip="203.0.113.2")["status"] == "ok"  # still cached in memory
+
+
+# --- Key rotation (review of #32) --------------------------------------------
+
+
+class AcceptsOnly:
+    """A fake AbuseIPDB that accepts one key and refuses any other."""
+
+    def __init__(self, good_key):
+        self.good_key, self.keys = good_key, []
+
+    def check(self, ip, key):
+        self.keys.append(key)
+        if key != self.good_key:
+            raise abuseipdb.Unauthorized("HTTP 401")
+        return {"abuse_confidence": 42, "total_reports": 2}
+
+    def blacklist(self, key):
+        self.keys.append(key)
+        if key != self.good_key:
+            raise abuseipdb.Unauthorized("HTTP 401")
+        return [{"ip": IP, "abuse_confidence": 100}]
+
+
+def _rotate(new_value):
+    boto3.client("ssm").put_parameter(
+        Name=KEY_PARAM, Value=new_value, Type="SecureString", Overwrite=True
+    )
+
+
+def test_a_rotated_key_is_picked_up_at_once(aws, key, monkeypatch):
+    api = AcceptsOnly("fake-key")
+    monkeypatch.setattr(abuseipdb, "check", api.check)
+    _run(ip="203.0.113.1")  # caches "fake-key" in memory
+
+    _rotate("new-key")  # rotated: AbuseIPDB now accepts only the new key
+    api.good_key = "new-key"
+    out = _run(ip="203.0.113.2")
+
+    assert out["status"] == "ok" and out["abuse_confidence"] == 42
+    assert api.keys == [
+        "fake-key",
+        "fake-key",
+        "new-key",
+    ]  # refused once, re-read, retried
+    assert handler._key == "new-key"
+    assert _item(aws, "203.0.113.2")["status"] == "ok"
+
+
+def test_a_key_refused_even_after_re_reading_is_unknown_and_not_cached(
+    aws, key, monkeypatch
+):
+    api = AcceptsOnly("some-other-key")
+    monkeypatch.setattr(abuseipdb, "check", api.check)
+    out = _run()
+    assert out["status"] == "unknown" and out["source"] == "bad key"
+    assert api.keys == ["fake-key"]  # the stored key is the same, so no pointless retry
+    assert _item(aws) is None  # the IP isn't the problem: nothing cached
+
+
+def test_the_blacklist_refresh_also_picks_up_a_rotated_key(aws, key, monkeypatch):
+    api = AcceptsOnly("fake-key")
+    monkeypatch.setattr(abuseipdb, "check", api.check)
+    monkeypatch.setattr(abuseipdb, "blacklist", api.blacklist)
+    _run(ip="203.0.113.1")  # caches "fake-key"
+    _rotate("new-key")
+    api.good_key = "new-key"
+    assert handler.refresh_blacklist({}, None, now=NOW) == {"stored": 1}
+
+
+def test_a_refused_key_on_the_blacklist_run_surfaces_as_an_error(aws, key, monkeypatch):
+    monkeypatch.setattr(abuseipdb, "blacklist", AcceptsOnly("other").blacklist)
+    with pytest.raises(abuseipdb.Unauthorized):
+        handler.refresh_blacklist({}, None, now=NOW)

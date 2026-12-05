@@ -166,3 +166,18 @@ def test_blacklist_keeps_only_well_formed_entries(monkeypatch):
         {"ip": "203.0.113.2", "abuse_confidence": 0},
     ]
     assert "limit=10000" in fake.requests[0].full_url
+
+
+@pytest.mark.parametrize("code", [401, 403])
+def test_a_refused_key_is_its_own_error(monkeypatch, code):
+    fake = _install(monkeypatch, code)
+    with pytest.raises(abuseipdb.Unauthorized, match=str(code)):
+        abuseipdb.check("203.0.113.45", KEY)
+    assert len(fake.requests) == 1  # not retried with the same key
+
+
+def test_other_client_errors_are_not_unauthorized(monkeypatch):
+    _install(monkeypatch, 422)
+    with pytest.raises(abuseipdb.ApiError) as error:
+        abuseipdb.check("203.0.113.45", KEY)
+    assert not isinstance(error.value, abuseipdb.Unauthorized)

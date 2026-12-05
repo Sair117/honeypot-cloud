@@ -9,7 +9,7 @@ handler(event)                  from Step Functions, for one session:
     source: "cache:blacklist" | "cache:check" (answered from the table),
             "check" (a fresh AbuseIPDB check), or why it's unknown:
             "quota" | "api-error" (both also "cache:..." within the hour),
-            "no key" | "not a public IP" | "error".
+            "no key" | "bad key" | "not a public IP" | "error".
 
 refresh_blacklist(event)        from the daily schedule:
     copies AbuseIPDB's free top-10,000 blacklist into hp-reputation, so
@@ -92,7 +92,12 @@ def lookup(ip: str, now: datetime) -> dict:
             now, "no key"
         )  # not stored yet; don't cache, so it works once it is
     try:
-        found = abuseipdb.check(ip, key)
+        found = _with_current_key(abuseipdb.check, ip, key=key)
+    except abuseipdb.Unauthorized:
+        # Even the key just read from Parameter Store was refused. The IP isn't
+        # the problem, so don't cache this "unknown".
+        log.warning("AbuseIPDB refused the key, even after re-reading it")
+        return _unknown(now, "bad key")
     except abuseipdb.QuotaExceeded:
         log.warning("AbuseIPDB daily quota used up")
         return _store_unknown(table, ip, now, "quota")
@@ -128,9 +133,8 @@ def refresh_blacklist(event, context, now: datetime | None = None):
     if not key:
         log.warning("No AbuseIPDB key in Parameter Store yet; blacklist not refreshed")
         return {"stored": 0, "reason": "no key"}
-    entries = abuseipdb.blacklist(
-        key
-    )  # raises on failure: the schedule shows the error
+    # Raises on failure, so the scheduled run shows the error.
+    entries = _with_current_key(abuseipdb.blacklist, key=key)
     checked_at = _iso(now)
     expires_at = int(now.timestamp()) + CACHE_SECONDS
     stored = 0
@@ -171,6 +175,30 @@ def _store_unknown(table, ip: str, now: datetime, source: str) -> dict:
 
 def _unknown(now: datetime, source: str) -> dict:
     return {"status": "unknown", "source": source, "checked_at": _iso(now)}
+
+
+def _with_current_key(call, *args, key: str):
+    """call(*args, key), retried once with a fresh key if AbuseIPDB refuses it.
+
+    After a key rotation AbuseIPDB refuses the old key at once, while this
+    Lambda may still hold it in memory (up to KEY_CACHE_SECONDS). So on a
+    401/403, forget the cached key, re-read Parameter Store, and try once
+    more if the stored key is different.
+    """
+    try:
+        return call(*args, key)
+    except abuseipdb.Unauthorized:
+        _forget_key()
+        fresh = _api_key()
+        if not fresh or fresh == key:
+            raise
+        log.info("Retrying AbuseIPDB with the key re-read from Parameter Store")
+        return call(*args, fresh)
+
+
+def _forget_key() -> None:
+    global _key, _key_read_at
+    _key, _key_read_at = None, 0.0
 
 
 def _api_key() -> str | None:
