@@ -201,6 +201,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | Step Functions Standard, named after the session ID | Duplicate starts are ignored, and Wait states are free. Switch to Express if more than about 2,000 analysed sessions a day |
 | Email alerts only | SMS costs money and needs verified numbers on new accounts |
 | Glue table with partition projection | No crawler to run or pay for |
+| No GuardDuty; alerts read from CloudTrail | The Free plan doesn't offer GuardDuty, and the Paid plan is on the never-use list ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)) |
 
 ## Security controls (owner, due day)
 
@@ -231,13 +232,17 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
   links. AI output is display-only.
 - **Cost** (all, Day 3): the analysis gate, reserved concurrency on the
   parser. Budgets at $30/$60/$90 with credits excluded. A Budgets action stops
-  the instances at $40 (spokes) or $60 (hub). 7-day log retention.
+  the instances at $40 (spokes) or $60 (hub)
+  ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)). 7-day log
+  retention.
 - **Cluster** (M3, Days 6–9): a NetworkPolicy lets only the API's pods reach
   IMDS. Current Grafana and Infinity versions, anonymous access off, Infinity
   allowed to call the API only.
-- **Detection** (M3, Days 3–7): GuardDuty trial (expected brute-force findings
-  suppressed), CloudTrail in each account. Alarms for DLQ depth, Lambda errors,
-  failed workflows and the sensor heartbeat.
+- **Detection** (M3, Days 3–7): CloudTrail in each account, delivering to the
+  hub. No GuardDuty: the Free plan doesn't offer it, so a hub Lambda reads the
+  trail files and alerts on a short list of events instead
+  ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)). Alarms for
+  DLQ depth, Lambda errors, failed workflows and the sensor heartbeat.
 - **People** (all, Day 1): MFA for everyone, no root, no long-lived keys.
   Never replay sessions or `cat` attacker files in a terminal.
 
@@ -305,3 +310,4 @@ only launch free-tier-eligible instance types.
 | Day 4 (M3, 2026-12-05, hub secrets live) | ADR-0005 accepted and live: `bootstrap/hub` applied (`hp-team` can't read `/hp/*`; the simulator shows every read route `explicitDeny`), the MaxMind secrets stored, and the deploy wrote `/hp/geoip/*`. `hp-geoip-update`'s first run downloaded both editions. The first license key was 80 characters (one key's worth too many) and MaxMind answered 401, so `hub-secrets.sh` now refuses a value that is the same text twice, and MaxMind keys longer than 64 (PR open). Geo README setup points to ADR-0005; Q6 waits only on AbuseIPDB. |
 | Day 7 (M2, 2026-12-05, workflow) | `services/decide` + `infra/live/hub/workflow` (PR open): Step Functions Standard `hp-workflow`: wait 75 s → reputation ∥ ATT&CK rules → scorer → decide, with retries on every task (and on `SessionNotFound`/`ConcurrentUpdate`). `hp-decide` writes the enriched record to `enriched/<day>/<session_id>.json` in the raw bucket, blocklists at attacker score ≥ 70 when verified and not on the team allowlist (`/hp/allowlist/team-ips`; repeat offenders' expiry moves forward), and invokes `hp-alerter` asynchronously (skipped until it exists). AWS validates the definition; a test runs it end to end with the real handlers of all four Lambdas against moto. 18 + 4 new tests; ruff and Bandit clean; local plan: 16 to add (with reputation). Needs: the parser to start it (Member 1), `hp-alerter` (Member 3), and `/hp/allowlist/team-ips` stored. |
 | Day 5 (M3, 2026-12-05, AbuseIPDB key) | The reputation key takes ADR-0005's route: `hub-secrets.sh` gets a `reputation` group (`prod` secret `ABUSEIPDB_API_KEY` → `/hp/reputation/abuseipdb-key`; check: one key of 32 to 100 letters and digits, since AbuseIPDB publishes no format) and the workflow step its `env` line (PR open). Q6 decided. `hp-reputation` and `hp-reputation-blacklist` (PR #31) read it at run time; until it's written, lookups are "unknown". |
+| Day 3 (M3, 2026-12-05, CloudTrail) | [ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md) (proposed): one trail per account into the hub, a budget kill switch with the instances it stops, and no GuardDuty (the hub's API answers `SubscriptionRequiredException`: the Free plan doesn't offer it). Its first part (PR open): module `infra/modules/account-trail` (`hp-trail`: management events in every region, global services, log file validation; no data events, no CloudWatch Logs, no KMS key) and, in `infra/live/hub/platform`, the bucket `hp-cloudtrail-<suffix>` (versioned, SSE-S3, ACLs off, HTTPS only, `prevent_destroy`, 90 days) whose policy lets each account's trail add files only under its own `AWSLogs/<account>/`, plus the hub's trail. `terraform test` 2/2; Checkov clean; local plan: 8 to add. B's and C's trails follow once the bucket exists; the alert budgets ($30/$60/$90) are already in the hub's console. |
