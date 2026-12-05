@@ -5,7 +5,7 @@ The hub's account-level settings (Member 3, @Sair117). Applied by CI.
 | What | Why |
 |---|---|
 | SSM Default Host Management in us-east-1 ([module](../../../modules/ssm-default-host/README.md)) | The k3s nodes get Session Manager and `kubectl` over an SSM port-forward, with no SSH port and no SSM management permissions on their own roles |
-| CloudTrail bucket `hp-cloudtrail-<suffix>` (`cloudtrail.tf`) | Every account's trail (hub, B, C) delivers here, so a spoke can't erase its own record ([ADR-0006](../../../docs/adr/0006-account-guardrails-on-the-free-plan.md)) |
+| CloudTrail bucket `hp-cloudtrail-<suffix>` (`cloudtrail.tf`) | Every account's trail (hub, B, C) delivers here, so a spoke can't erase its own record ([ADR-0006](../../../../docs/adr/0006-account-guardrails-on-the-free-plan.md)) |
 | Trail `hp-trail` ([module](../../../modules/account-trail/README.md)) | The hub's own management events, every region |
 
 **The bucket:** versioned, SSE-S3, ACLs off, Block Public Access, HTTPS only,
