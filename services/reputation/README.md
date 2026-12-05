@@ -46,6 +46,12 @@ Output, which the scorer reads as `reputation`:
 - **The key** is read from Parameter Store (`/hp/reputation/abuseipdb-key`)
   at run time, kept in memory for 15 minutes, and sent only in a request
   header. Error messages carry only HTTP status codes.
+- **A rotated key works at once:** if AbuseIPDB refuses the key (401 or
+  403), the cached copy is dropped and Parameter Store is read again; if
+  the stored key is different, the call is retried once with it. If even
+  that is refused, the answer is "unknown" with source `bad key`, and it
+  isn't cached (the IP isn't the problem). The daily blacklist run does
+  the same, and fails if the key is still refused.
 - **Retries:** a 5xx or network error is retried twice (1 s, then 2 s). A 429
   isn't: the quota resets at midnight UTC. Each try waits at most 5 s, so
   even a hung AbuseIPDB gives up after about 18 s, inside the 30 s Lambda
@@ -57,11 +63,17 @@ Output, which the scorer reads as `reputation`:
 
 ## Setup
 
-The key takes the same route as the MaxMind key (ADR-0005): a `prod`
-secret, copied by `hub-secrets.sh` to Parameter Store as
-`/hp/reputation/abuseipdb-key`. That needs one row in `hub-secrets.sh`
-(@Sair117). Until then, every lookup is "unknown" and the refresh does
-nothing.
+The key takes the same route as the MaxMind key
+([ADR-0005](../../docs/adr/0005-hub-secrets-same-route.md)): the `prod`
+secret `ABUSEIPDB_API_KEY`, copied by `.github/scripts/hub-secrets.sh` in the
+approved deploy to Parameter Store as `/hp/reputation/abuseipdb-key`. Until
+it's there, every lookup is "unknown" and the refresh does nothing. Once it
+is, lookups use it at once ("no key" is never cached), and the blacklist
+fills at the next 01:00 UTC run.
+
+**Rotating the key:** generate a new one on AbuseIPDB (the old one stops
+working at once), update the `prod` secret, then run the deploy. The
+functions pick it up within 15 minutes.
 
 ## Tests
 

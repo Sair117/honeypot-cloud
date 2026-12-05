@@ -33,6 +33,7 @@ REGION=us-east-1
 PARAMS=(
   "geoip MAXMIND_ACCOUNT_ID  /hp/geoip/account-id  digits"
   "geoip MAXMIND_LICENSE_KEY /hp/geoip/license-key maxmind_key"
+  "reputation ABUSEIPDB_API_KEY /hp/reputation/abuseipdb-key abuseipdb_key"
 )
 
 MAX_BYTES=4096 # the most a standard-tier parameter holds
@@ -86,6 +87,12 @@ check() {
       # leaves room, and still refuses two keys run together (80).
       [[ "$value" =~ ^[A-Za-z0-9_-]{16,64}$ ]] && return 0
       problem "$name must be 16 to 64 letters, digits, _ or - (one key, no spaces, quotes or line breaks)"
+      ;;
+    abuseipdb_key)
+      # AbuseIPDB doesn't publish a key format. One key of letters and digits,
+      # 32 to 100 of them, leaves room and still refuses two keys run together.
+      [[ "$value" =~ ^[A-Za-z0-9]{32,100}$ ]] && return 0
+      problem "$name must be 32 to 100 letters and digits (one key, no spaces, quotes or line breaks)"
       ;;
     *)
       problem "$name has an unknown check '$kind' in PARAMS"
