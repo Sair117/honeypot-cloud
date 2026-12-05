@@ -10,7 +10,8 @@ Lambdas in the hub need API keys at run time:
 - **MaxMind** (GeoLite2): the account ID and license key, read by
   `hp-geoip-update` from `/hp/geoip/account-id` and `/hp/geoip/license-key`
   (`infra/live/hub/geo`, PR #26);
-- **AbuseIPDB**, later, for the reputation step.
+- **AbuseIPDB**, read by `hp-reputation` and `hp-reputation-blacklist` from
+  `/hp/reputation/abuseipdb-key` (`infra/live/hub/workflow`, PR #31).
 
 Open question Q6 asked how they get into the hub's Parameter Store.
 
@@ -39,6 +40,7 @@ the service:
 |---|---|---|
 | `MAXMIND_ACCOUNT_ID` | `/hp/geoip/account-id` | `hp-geoip-update` |
 | `MAXMIND_LICENSE_KEY` | `/hp/geoip/license-key` | `hp-geoip-update` |
+| `ABUSEIPDB_API_KEY` | `/hp/reputation/abuseipdb-key` | `hp-reputation`, `hp-reputation-blacklist` |
 
 The service's owner sends the values privately, and the repo admin stores
 them with `gh secret set --env prod`. Both delete their copies.

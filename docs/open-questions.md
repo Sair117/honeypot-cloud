@@ -87,7 +87,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q6. API keys for enrichment
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @ArhamKhalid1 (Member 2)
 - **Context:** create MaxMind (GeoLite2) and AbuseIPDB accounts. Keys go
   into Parameter Store `SecureString` in the hub (`/hp/geoip/...`,
@@ -99,10 +99,10 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   [ADR-0005](adr/0005-hub-secrets-same-route.md): a `prod` environment
   secret, copied to Parameter Store by the approved deploy. MaxMind is done:
   stored 2026-12-04, and `hp-geoip-update`'s first run downloaded both
-  editions. **AbuseIPDB: still to do.** @ArhamKhalid1 tells @Sair117 the
-  parameter name the reputation Lambda reads and sends the key privately;
-  adding it is one row in `PARAMS` in `.github/scripts/hub-secrets.sh` and
-  one `env` line in the workflow. Stays open until then.
+  editions. **AbuseIPDB** takes the same route: the `prod` secret
+  `ABUSEIPDB_API_KEY` → `/hp/reputation/abuseipdb-key`, read by
+  `hp-reputation` and `hp-reputation-blacklist` (see
+  `services/reputation/README.md`, "Setup"). Key received 2026-12-05.
 
 ## Q7. Instructor and university clearance
 
