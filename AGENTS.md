@@ -65,8 +65,8 @@ bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC +
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
-.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply). See docs/conventions.md
-infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images; Day 7: hp-api, hp-grafana (@Sair117)
+.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, Python checks, terraform test on every PR). See docs/conventions.md
+infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
 infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor (Day 4 adds SQS + DLQ)
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management (later CloudTrail, GuardDuty, budgets) (@Sair117)
 infra/live/hub/tables/     Day 2: the five DynamoDB tables from the data contract (@ArhamKhalid1)
@@ -79,10 +79,11 @@ infra/live/spoke-b/sensors/  Day 3: Account B's sensors use1 and euw1, from infr
 infra/live/spoke-c/sensors/  Day 3: Account C's sensor aps1, from infra/modules/sensor (@mr-kraken2411)
 infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot script); used by the spoke stacks
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
-infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules, hp-scorer, hp-reputation) and, Day 7, the Step Functions workflow (@ArhamKhalid1)
+infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules, hp-scorer, hp-reputation, hp-decide) and the Step Functions workflow hp-workflow (@ArhamKhalid1)
 services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, coverage; with tests
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
+services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
 ```
 
 More folders (`infra/live/spoke-*/`, `services/`, `deploy/`, `scripts/`) arrive as the

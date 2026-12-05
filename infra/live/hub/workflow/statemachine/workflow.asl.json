@@ -1,0 +1,134 @@
+{
+  "Comment": "hp-workflow: analyse one gated session (plan.md steps 6-10). The parser starts it, named after the session ID, so a duplicate start is refused.",
+  "TimeoutSeconds": 900,
+  "StartAt": "WaitForLateLogs",
+  "States": {
+    "WaitForLateLogs": {
+      "Comment": "Fluent Bit uploads about every minute: give late events time to land in hp-events.",
+      "Type": "Wait",
+      "Seconds": ${wait_seconds},
+      "Next": "Enrich"
+    },
+    "Enrich": {
+      "Type": "Parallel",
+      "Branches": [
+        {
+          "StartAt": "Reputation",
+          "States": {
+            "Reputation": {
+              "Comment": "Never fails on its own: any problem comes back as status unknown.",
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${reputation_arn}",
+                "Payload": {
+                  "session_id.$": "$.session_id",
+                  "src_ip.$": "$.src_ip"
+                }
+              },
+              "OutputPath": "$.Payload",
+              "Retry": [
+                {
+                  "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 6,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "AttackRules",
+          "States": {
+            "AttackRules": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${attack_rules_arn}",
+                "Payload": {
+                  "session_id.$": "$.session_id",
+                  "src_ip.$": "$.src_ip",
+                  "sensor.$": "$.sensor"
+                }
+              },
+              "OutputPath": "$.Payload",
+              "Retry": [
+                {
+                  "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 6,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultSelector": {
+        "reputation.$": "$[0]",
+        "rules.$": "$[1]"
+      },
+      "ResultPath": "$.enrichment",
+      "Next": "Score"
+    },
+    "Score": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${scorer_arn}",
+        "Payload": {
+          "session_id.$": "$.session_id",
+          "src_ip.$": "$.src_ip",
+          "sensor.$": "$.sensor",
+          "rules.$": "$.enrichment.rules",
+          "reputation.$": "$.enrichment.reputation"
+        }
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 6,
+          "BackoffRate": 2
+        },
+        {
+          "Comment": "The parser hasn't written the session yet, or another run kept changing the attacker item.",
+          "ErrorEquals": ["SessionNotFound", "ConcurrentUpdate"],
+          "IntervalSeconds": 10,
+          "MaxAttempts": 5,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Decide"
+    },
+    "Decide": {
+      "Comment": "Save the enriched record; blocklist and alert at attacker score 70 or more.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${decide_arn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 6,
+          "BackoffRate": 2
+        },
+        {
+          "ErrorEquals": ["SessionNotFound"],
+          "IntervalSeconds": 10,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "End": true
+    }
+  }
+}
