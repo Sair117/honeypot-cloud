@@ -61,12 +61,14 @@ fix(sensor): drop container traffic to the metadata service
 
 **`main` is protected by a ruleset:** pull request required, 1 approval, stale
 approvals dismissed when new commits arrive, all conversations resolved, linear
-history, no force pushes, no deletion, and two required status checks from
+history, no force pushes, no deletion, and three required status checks from
 `.github/workflows/checks.yml`, which runs on every PR:
 - **`checkov`:** Checkov on Terraform, Dockerfiles, workflows and secrets
   (`.checkov.yaml`). A failed check blocks the merge.
 - **`python`:** ruff, Bandit and every `tests/` folder's pytest suite
   (`.github/scripts/python-checks.sh`).
+- **`terraform test`:** each module's `tests/`, with a mocked AWS provider
+  (`.github/scripts/terraform-tests.sh`; runs locally too).
 
 ## Terraform
 

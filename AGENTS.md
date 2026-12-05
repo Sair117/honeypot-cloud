@@ -65,7 +65,7 @@ bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC +
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
-.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, Python checks on every PR). See docs/conventions.md
+.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, Python checks, terraform test on every PR). See docs/conventions.md
 infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
 infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor (Day 4 adds SQS + DLQ)
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management (later CloudTrail, GuardDuty, budgets) (@Sair117)
