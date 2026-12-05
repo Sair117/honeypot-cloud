@@ -201,6 +201,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | Step Functions Standard, named after the session ID | Duplicate starts are ignored, and Wait states are free. Switch to Express if more than about 2,000 analysed sessions a day |
 | Email alerts only | SMS costs money and needs verified numbers on new accounts |
 | Glue table with partition projection | No crawler to run or pay for |
+| No GuardDuty; alerts read from CloudTrail | The Free plan doesn't offer GuardDuty, and the Paid plan is on the never-use list ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)) |
 
 ## Security controls (owner, due day)
 
@@ -231,13 +232,17 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
   links. AI output is display-only.
 - **Cost** (all, Day 3): the analysis gate, reserved concurrency on the
   parser. Budgets at $30/$60/$90 with credits excluded. A Budgets action stops
-  the instances at $40 (spokes) or $60 (hub). 7-day log retention.
+  the instances at $40 (spokes) or $60 (hub)
+  ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)). 7-day log
+  retention.
 - **Cluster** (M3, Days 6–9): a NetworkPolicy lets only the API's pods reach
   IMDS. Current Grafana and Infinity versions, anonymous access off, Infinity
   allowed to call the API only.
-- **Detection** (M3, Days 3–7): GuardDuty trial (expected brute-force findings
-  suppressed), CloudTrail in each account. Alarms for DLQ depth, Lambda errors,
-  failed workflows and the sensor heartbeat.
+- **Detection** (M3, Days 3–7): CloudTrail in each account, delivering to the
+  hub. No GuardDuty: the Free plan doesn't offer it, so a hub Lambda reads the
+  trail files and alerts on a short list of events instead
+  ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)). Alarms for
+  DLQ depth, Lambda errors, failed workflows and the sensor heartbeat.
 - **People** (all, Day 1): MFA for everyone, no root, no long-lived keys.
   Never replay sessions or `cat` attacker files in a terminal.
 
