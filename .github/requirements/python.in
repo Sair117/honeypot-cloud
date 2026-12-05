@@ -1,0 +1,8 @@
+# The Python checks in .github/workflows/checks.yml (.github/scripts/python-checks.sh),
+# also for running them locally. Regenerate python.txt (hashes included)
+# after changing this file; the command is at the top of it.
+pytest
+boto3
+moto[dynamodb,s3,ssm]
+ruff
+bandit

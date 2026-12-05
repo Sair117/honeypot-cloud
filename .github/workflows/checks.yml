@@ -1,0 +1,119 @@
+# Static checks on every PR: Checkov, the Python checks and the Terraform
+# modules' tests. No AWS at all.
+#
+#   checkov         Terraform, Dockerfiles, workflows and secrets
+#                   (.checkov.yaml). Any failed check fails the PR; accepting
+#                   a finding means a skip with a written reason
+#                   (conventions.md, Terraform).
+#   python          ruff, Bandit, and every service's pytest suite with moto
+#                   (.github/scripts/python-checks.sh).
+#   terraform test  each module's tests/, with a mocked AWS provider
+#                   (.github/scripts/terraform-tests.sh).
+#
+# All three are required status checks on main, so this runs on EVERY PR, with
+# no path filter: a required check that never starts would block the PR.
+#
+# Tools come from hash-locked files in .github/requirements/ and install
+# with --require-hashes: like the SHA-pinned actions, a moved release can't
+# change what runs. Actions are pinned to full commit SHAs.
+
+name: checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Nothing by default; each job asks for only what it needs.
+permissions: {}
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TF_VERSION: "1.15.9" # the same as terraform.yml's
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  checkov:
+    name: checkov
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov (hash-locked)
+        run: python -m pip install --disable-pip-version-check --no-input --require-hashes -r .github/requirements/checkov.txt
+
+      - name: Checkov
+        run: checkov --config-file .checkov.yaml
+
+  python:
+    name: python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # moto's fake AWS. Fake keys too, so a test that missed a mock fails
+      # instead of reaching anything real (this job has no AWS login anyway).
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      AWS_SESSION_TOKEN: testing
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Lambdas' runtime (conventions.md, Python).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the tools (hash-locked)
+        run: python -m pip install --disable-pip-version-check --no-input --require-hashes -r .github/requirements/python.txt
+
+      - name: ruff, Bandit, pytest
+        run: bash .github/scripts/python-checks.sh
+
+  terraform-test:
+    name: terraform test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # The tests use mock_provider. Fake keys too, so a test that reached
+      # for real AWS fails instead (this job has no AWS login anyway).
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform test
+        run: bash .github/scripts/terraform-tests.sh

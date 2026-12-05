@@ -1,0 +1,28 @@
+# Checkov settings, for the `checkov` job in .github/workflows/checks.yml.
+# Locally, from the repo root: checkov --config-file .checkov.yaml
+#
+# Any failed check fails the PR. To accept a finding, skip it on the
+# resource itself, with the reason (conventions.md, Terraform):
+#   #checkov:skip=CKV_AWS_24:Why it's fine here
+# Skips here apply to the whole repo, so keep this list short.
+
+directory:
+  - .
+framework:
+  - terraform
+  - dockerfile
+  - github_actions
+  - secrets
+skip-path:
+  - \.terraform # local provider and module caches (a regex)
+skip-check:
+  # HEALTHCHECK in the sensor images. Nothing would act on it: each container
+  # runs as a systemd service with Restart=always
+  # (infra/modules/sensor/boot.sh.tftpl), and the heartbeat alarm watches that
+  # logs keep arriving (plan.md). A skip comment would have to go inside the
+  # Dockerfile, and any change there makes a new image tag and redeploys the
+  # sensors.
+  - CKV_DOCKER_2
+compact: true
+quiet: true
+skip-download: true

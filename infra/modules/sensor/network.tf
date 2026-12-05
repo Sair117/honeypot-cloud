@@ -2,6 +2,7 @@
 # it. No NAT Gateway and no VPC endpoints (plan.md, never-use list).
 
 data "aws_availability_zones" "available" {
+  #checkov:skip=CKV_AWS_394:A zone AWS adds later could become the subnet's sort-first zone, but that shows in the PR plan as a subnet replacement and needs an approved apply, so it can't happen unseen
   state = "available"
 }
 
@@ -85,6 +86,7 @@ resource "aws_security_group" "this" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "ssh_trap" {
+  #checkov:skip=CKV_AWS_24:This is the honeypot: port 22 open to the internet is the point. It reaches only Cowrie (container port 2222); the host's sshd is off
   security_group_id = aws_security_group.this.id
   description       = "SSH honeypot: host port 22 to Cowrie 2222"
   ip_protocol       = "tcp"
