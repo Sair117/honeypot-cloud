@@ -66,7 +66,7 @@ bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spok
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
 .github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply). See docs/conventions.md
-infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
+infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images; Day 7: hp-api, hp-grafana (@Sair117)
 infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor (Day 4 adds SQS + DLQ)
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management (later CloudTrail, GuardDuty, budgets) (@Sair117)
 infra/live/hub/tables/     Day 2: the five DynamoDB tables from the data contract (@ArhamKhalid1)
