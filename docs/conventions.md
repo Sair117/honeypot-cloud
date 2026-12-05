@@ -61,8 +61,12 @@ fix(sensor): drop container traffic to the metadata service
 
 **`main` is protected by a ruleset:** pull request required, 1 approval, stale
 approvals dismissed when new commits arrive, all conversations resolved, linear
-history, no force pushes, no deletion. Required status checks are added once
-CI exists (Day 2–3).
+history, no force pushes, no deletion, and two required status checks from
+`.github/workflows/checks.yml`, which runs on every PR:
+- **`checkov`:** Checkov on Terraform, Dockerfiles, workflows and secrets
+  (`.checkov.yaml`). A failed check blocks the merge.
+- **`python`:** ruff, Bandit and every `tests/` folder's pytest suite
+  (`.github/scripts/python-checks.sh`).
 
 ## Terraform
 
@@ -126,7 +130,9 @@ there can reach the hub's bucket. See its [README](../bootstrap/member-account/R
   the spokes) are denied reading them by any route
   ([ADR-0002](adr/0002-ci-identity-oidc-and-gated-deploy-role.md),
   [ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md)).
-- **Checkov:** every skip needs a written reason, on the line itself:
+- **Checkov:** CI runs it on every PR, and a failed check blocks the merge.
+  Run it locally with `checkov --config-file .checkov.yaml` from the repo
+  root. Every skip needs a written reason, on the line itself:
   `#checkov:skip=CKV_AWS_144:State is tiny and versioned; cross-region replication isn't worth the cost`
 
 ### How changes reach AWS
@@ -292,7 +298,11 @@ Everything a sensor records was typed by an attacker. Treat it like malware.
 - Python 3.13. Lambdas run `python3.13` on `arm64`.
 - One folder per Lambda under `services/`, with its tests in `tests/` inside
   it. Use `pytest` and `moto` (fake AWS), so tests never touch real AWS.
-- Lint and format with `ruff`. Bandit runs in CI.
+- Lint and format with `ruff`. CI's `python` check runs ruff, Bandit and
+  every `tests/` folder (each in its own pytest process), with the tool
+  versions locked in `.github/requirements/python.txt`. The same locally:
+  `pip install --require-hashes -r .github/requirements/python.txt`, then
+  `bash .github/scripts/python-checks.sh`.
 
 ## Docs
 
