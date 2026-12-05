@@ -7,8 +7,10 @@
 locals {
   # Adding an image: add its folder name here, and whether the sensors run it.
   images = {
-    cowrie       = { sensor = true } # sensor/cowrie
-    "fluent-bit" = { sensor = true } # sensor/fluent-bit
+    cowrie       = { sensor = true }  # sensor/cowrie
+    "fluent-bit" = { sensor = true }  # sensor/fluent-bit
+    api          = { sensor = false } # services/api: FastAPI, on k3s in the hub
+    grafana      = { sensor = false } # services/grafana: Grafana + Infinity, on k3s in the hub
   }
 
   spoke_account_ids = [var.spoke_b_account_id, var.spoke_c_account_id]
