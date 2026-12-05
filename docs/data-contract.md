@@ -410,13 +410,17 @@ return `next_cursor`. Every response is cached for 60 s.
 | `GET /blocklist` | Active entries. `?format=txt` gives one IP per line |
 | `GET /unmatched?limit=` | Coverage plus top patterns |
 
-`/sessions` items have the same fields as `hp-sessions`, without `analysis.techniques[].evidence`.
+`/sessions` returns `{"day", "items": [...], "next_cursor", "schema_version"}`;
+items have the same fields as `hp-sessions`, without
+`analysis.techniques[].evidence`. `/sessions/{id}` adds `events` (oldest
+first, at most 2,000) and `events_truncated`. `/stats?days=N` covers the last
+N days, today included (1 to 30), and adds `truncated` and `generated_at`.
 
 `/stats`:
 
 ```json
 {
-  "window": {"from": "2026-11-24", "to": "2026-12-01", "days": 7},
+  "window": {"from": "2026-11-25", "to": "2026-12-01", "days": 7},
   "totals": {"sessions": 15230, "gated_sessions": 812, "login_success": 640,
              "commands": 5120, "downloads": 210, "unique_ips": 4021},
   "by_sensor": [{"sensor": "use1", "sessions": 6010, "gated": 300}],
