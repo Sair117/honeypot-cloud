@@ -95,9 +95,14 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 - **Answer:** MaxMind account and GeoLite2 license key created by
   @ArhamKhalid1 on 2026-12-04, held privately. The geo stack reads them from
   `/hp/geoip/account-id` and `/hp/geoip/license-key` (see
-  `infra/live/hub/geo/README.md`, "Setup"). AbuseIPDB: still to confirm.
-  Stays open until both are stored in Parameter Store, which waits on
-  @Sair117 confirming how.
+  `infra/live/hub/geo/README.md`, "Setup"). **How they get there** is
+  [ADR-0005](adr/0005-hub-secrets-same-route.md): a `prod` environment
+  secret, copied to Parameter Store by the approved deploy. MaxMind is done:
+  stored 2026-12-04, and `hp-geoip-update`'s first run downloaded both
+  editions. **AbuseIPDB: still to do.** @ArhamKhalid1 tells @Sair117 the
+  parameter name the reputation Lambda reads and sends the key privately;
+  adding it is one row in `PARAMS` in `.github/scripts/hub-secrets.sh` and
+  one `env` line in the workflow. Stays open until then.
 
 ## Q7. Instructor and university clearance
 
