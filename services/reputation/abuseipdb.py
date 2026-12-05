@@ -22,7 +22,10 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = "https://api.abuseipdb.com/api/v2"
-TIMEOUT_SECONDS = 10
+# Worst case, every try times out: 3 x 5 s + 1 s + 2 s of backoff = 18 s, well
+# inside hp-reputation's 30 s Lambda timeout (a Lambda timeout would fail the
+# workflow instead of giving "unknown"). The test suite checks this sum.
+TIMEOUT_SECONDS = 5
 RETRIES = 2  # extra tries after a 5xx or a network error
 BACKOFF_SECONDS = 1.0  # doubled on each retry
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024  # the blacklist is about 1 MB
@@ -64,7 +67,9 @@ def blacklist(key: str, limit: int = 10000) -> list[dict]:
 
 def _get(url: str, key: str) -> dict:
     request = urllib.request.Request(url)
-    request.add_header("Key", key)
+    # Unredirected: urllib copies normal headers onto a redirect, even to
+    # another host, so a redirect would hand the key to whoever it points at.
+    request.add_unredirected_header("Key", key)
     request.add_header("Accept", "application/json")
     delay = BACKOFF_SECONDS
     for attempt in range(RETRIES + 1):

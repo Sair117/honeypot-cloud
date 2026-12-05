@@ -4,8 +4,12 @@ Two entry points, one Lambda:
 
 handler(event)                  from Step Functions, for one session:
     {"session_id": "...", "src_ip": "203.0.113.45", ...}
-    returns {"status": "ok" | "unknown", "abuse_confidence": 0-100,
-             "source": "cache" | "blacklist" | "check" | ..., "checked_at": "..."}
+    returns {"status": "ok" | "unknown", "abuse_confidence": 0-100 (ok only),
+             "source": ..., "checked_at": "..."}
+    source: "cache:blacklist" | "cache:check" (answered from the table),
+            "check" (a fresh AbuseIPDB check), or why it's unknown:
+            "quota" | "api-error" (both also "cache:..." within the hour),
+            "no key" | "not a public IP" | "error".
 
 refresh_blacklist(event)        from the daily schedule:
     copies AbuseIPDB's free top-10,000 blacklist into hp-reputation, so

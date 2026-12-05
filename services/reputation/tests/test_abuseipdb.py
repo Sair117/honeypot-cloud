@@ -6,6 +6,7 @@ import io
 import json
 import sys
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -31,9 +32,11 @@ class FakeApi:
     def __init__(self, *outcomes):
         self.outcomes = list(outcomes)
         self.requests = []
+        self.timeouts = []
 
     def __call__(self, request, timeout):
         self.requests.append(request)
+        self.timeouts.append(timeout)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, int):
             raise urllib.error.HTTPError(request.full_url, outcome, "error", {}, None)
@@ -82,6 +85,28 @@ def test_check_returns_confidence_and_reports(monkeypatch):
 def test_check_cleans_odd_values(monkeypatch, data, expected):
     _install(monkeypatch, {"data": data})
     assert abuseipdb.check("203.0.113.45", KEY) == expected
+
+
+def test_the_key_is_not_carried_onto_a_redirect(monkeypatch):
+    fake = _install(monkeypatch, {"data": {}})
+    abuseipdb.check("203.0.113.45", KEY)
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        fake.requests[0], None, 302, "Found", {}, "https://elsewhere.example/"
+    )
+    assert redirected.get_header("Key") is None
+
+
+def test_a_hung_api_gives_up_well_inside_the_lambda_timeout(monkeypatch):
+    # hp-reputation's Lambda timeout is 30 s (reputation.tf). Leave room for
+    # the Parameter Store and DynamoDB calls around the check.
+    sleeps = []
+    monkeypatch.setattr(abuseipdb.time, "sleep", sleeps.append)
+    fake = _install(monkeypatch, *[TimeoutError()] * (abuseipdb.RETRIES + 1))
+    with pytest.raises(abuseipdb.ApiError):
+        abuseipdb.check("203.0.113.45", KEY)
+    worst_case = len(fake.requests) * abuseipdb.TIMEOUT_SECONDS + sum(sleeps)
+    assert fake.timeouts == [abuseipdb.TIMEOUT_SECONDS] * len(fake.requests)
+    assert worst_case <= 20
 
 
 def test_quota_is_not_retried(monkeypatch):

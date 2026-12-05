@@ -47,7 +47,10 @@ Output, which the scorer reads as `reputation`:
   at run time, kept in memory for 15 minutes, and sent only in a request
   header. Error messages carry only HTTP status codes.
 - **Retries:** a 5xx or network error is retried twice (1 s, then 2 s). A 429
-  isn't: the quota resets at midnight UTC.
+  isn't: the quota resets at midnight UTC. Each try waits at most 5 s, so
+  even a hung AbuseIPDB gives up after about 18 s, inside the 30 s Lambda
+  timeout, and the answer is still "unknown" rather than a failed step.
+- **Redirects never carry the key:** it's sent as an unredirected header.
 - **Only public IPs** are looked up; private, reserved or invalid ones are
   "unknown" without a call.
 - Responses are capped at 8 MB and every value is clamped (confidence 0-100).
