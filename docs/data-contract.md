@@ -250,7 +250,7 @@ twice overwrites the same item. That's what makes it idempotent.
   "first_seen": "2026-11-30T21:02:44.000000Z",
   "last_seen": "2026-12-01T08:16:40.007812Z",
   "country": "NL",
-  "reputation": {"abuse_confidence": 100, "status": "ok", "source": "blacklist", "checked_at": "2026-12-01T08:17:30.000000Z"},
+  "reputation": {"abuse_confidence": 100, "status": "ok", "source": "cache:blacklist", "checked_at": "2026-12-01T08:17:30.000000Z"},
   "block_status": "active",
   "block_reason": "attacker_score 85 >= 70: T1105, T1098.004; AbuseIPDB 100",
   "block_added_at": "2026-12-01T08:18:12.100000Z",
@@ -273,10 +273,17 @@ alone.
 |---|---|
 | **PK** | `ip` (S) |
 | **TTL** | `expires_at`, 7 days |
-| **Attributes** | `abuse_confidence` (0–100), `total_reports`, `status` (`ok` / `unknown`), `source` (`blacklist` / `check`), `checked_at` |
+| **Attributes** | `abuse_confidence` (0–100), `total_reports`, `status` (`ok` / `unknown`), `source` (`blacklist` / `check`, or `quota` / `api-error` for an `unknown`), `checked_at` |
 
 When the daily quota runs out, record `status: "unknown"`. It counts as 0
 points and shows as flagged in Grafana.
+
+The workflow step's output (`reputation` in the scorer's input and in
+`hp-attackers`) has the same `source`, prefixed `cache:` when it came from
+this table (`cache:blacklist`, `cache:check`, `cache:quota`). A fresh lookup
+gives `check`, `quota` or `api-error`. Otherwise it's `no key`, `not a
+public IP` or `error` (anything else failed)
+([`services/reputation`](../services/reputation/README.md)).
 
 ### `hp-unmatched`: commands no rule matched
 
