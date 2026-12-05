@@ -1,6 +1,6 @@
 # 5. Hub secrets: the same route as the sensors' secrets
 
-- **Status:** Proposed
+- **Status:** Accepted (PR #29, 2026-12-04). Live since 2026-12-04
 - **Date:** 2026-12-04
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
@@ -51,8 +51,9 @@ runs. It works like ADR-0004's step:
 - values that belong together (a **group**, like the two MaxMind values) are
   written all together or not at all;
 - each value is checked first: trimmed, at most 4 KB, and the right shape
-  (the account ID is digits; the license key is letters, digits, `_` and
-  `-` only, so a pasted space, quote or line break is caught). Anyone can run
+  (the account ID is digits; the license key is 16 to 64 letters, digits,
+  `_` and `-`, so a pasted space, quote or line break is caught, and never
+  the same text twice, so a double paste is caught). Anyone can run
   the same check locally, with no AWS:
   `printf '%s' "$value" | bash .github/scripts/hub-secrets.sh check MAXMIND_LICENSE_KEY`;
 - it writes only values that changed, never prints one, and masks each in the
@@ -80,6 +81,11 @@ in the workflow step, and the parameter's name in the stack that reads it.
   checks it with the person who sent it.
 - **A malformed value blocks deploys** until it's fixed, as in ADR-0004.
   That's on purpose: it fails at deploy time, not at 06:00 on a Wednesday.
+- **A well-formed but wrong value isn't caught by the deploy.** The first
+  MaxMind key was 80 characters, one key's worth too many; it passed the
+  first check (16 to 128) and MaxMind answered 401 on the first run. The
+  check now refuses that (2026-12-05). After storing or rotating a key, run
+  the Lambda that uses it once.
 
 ## Alternatives considered
 
