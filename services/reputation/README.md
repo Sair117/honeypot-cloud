@@ -46,6 +46,12 @@ Output, which the scorer reads as `reputation`:
 - **The key** is read from Parameter Store (`/hp/reputation/abuseipdb-key`)
   at run time, kept in memory for 15 minutes, and sent only in a request
   header. Error messages carry only HTTP status codes.
+- **A rotated key works at once:** if AbuseIPDB refuses the key (401 or
+  403), the cached copy is dropped and Parameter Store is read again; if
+  the stored key is different, the call is retried once with it. If even
+  that is refused, the answer is "unknown" with source `bad key`, and it
+  isn't cached (the IP isn't the problem). The daily blacklist run does
+  the same, and fails if the key is still refused.
 - **Retries:** a 5xx or network error is retried twice (1 s, then 2 s). A 429
   isn't: the quota resets at midnight UTC. Each try waits at most 5 s, so
   even a hung AbuseIPDB gives up after about 18 s, inside the 30 s Lambda
