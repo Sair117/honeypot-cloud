@@ -6,3 +6,5 @@ boto3
 moto[dynamodb,s3,ssm]
 ruff
 bandit
+fastapi
+httpx

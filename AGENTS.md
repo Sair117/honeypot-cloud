@@ -87,6 +87,7 @@ infra/modules/ops-topic/   Day 3: SNS topic hp-ops, where platform alerts go; em
 infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules, hp-scorer, hp-reputation, hp-decide) and the Step Functions workflow hp-workflow (@ArhamKhalid1)
 services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, coverage; with tests
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
+services/api/              Day 6-7: hp-api, the read-only FastAPI that Grafana reads (runs on k3s); with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
