@@ -1,0 +1,6 @@
+# hp-api's runtime dependencies, installed in the image with --require-hashes.
+# Regenerate requirements.txt after changing this file; the command is at the
+# top of it. (Tests use .github/requirements/python.txt.)
+fastapi
+uvicorn
+boto3

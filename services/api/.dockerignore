@@ -1,0 +1,6 @@
+# Only requirements.txt and app/ are copied; keep the rest out of the context.
+tests/
+**/__pycache__/
+**/*.pyc
+README.md
+requirements.in
