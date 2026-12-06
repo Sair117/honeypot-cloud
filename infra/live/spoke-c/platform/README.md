@@ -7,9 +7,12 @@ Account C's account-level settings (Member 3, @Sair117). Applied by CI through
 | What | Why |
 |---|---|
 | SSM Default Host Management in ap-south-1 ([module](../../../modules/ssm-default-host/README.md)) | Admins reach the sensor `aps1` through Session Manager. It has no admin SSH port, and `hp-sensor-aps1` has no SSM management permissions (it only reads its own secrets, ADR-0004) |
+| SNS topic `hp-ops` in ap-south-1 ([module](../../../modules/ops-topic/README.md)) | Where the budget kill switch reports. **Account C's owner subscribes their email in the console** (steps in the module's README) |
 
-CloudTrail, GuardDuty and the budget kill switch join this stack later on
-Day 3.
+The budget kill switch itself is in `infra/live/spoke-c/sensors`, next to the
+sensor it stops; this account's trail follows once the hub's CloudTrail
+bucket exists; no GuardDuty, since the Free plan doesn't offer it
+([ADR-0006](../../../../docs/adr/0006-account-guardrails-on-the-free-plan.md)).
 
 **Getting a shell on a sensor** (account C's owner, in their own account):
 EC2 → the instance → **Connect** → **Session Manager**, or

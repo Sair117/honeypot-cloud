@@ -73,13 +73,15 @@ infra/live/hub/tables/     Day 2: the five DynamoDB tables from the data contrac
 infra/live/hub/geo/        Day 4: hp-geo layer, GeoIP bucket, weekly hp-geoip-update Lambda (@ArhamKhalid1)
 services/geo/              Day 4: hp_geo lookup module + vendored maxminddb (the layer), with tests
 services/geoip-update/     Day 4: the GeoLite2 updater Lambda, with tests
-infra/live/spoke-b/platform/ Day 3: the same for account B, in us-east-1 and eu-west-1 (@Sair117)
-infra/live/spoke-c/platform/ Day 3: the same for account C, in ap-south-1 (@Sair117)
-infra/live/spoke-b/sensors/  Day 3: Account B's sensors use1 and euw1, from infra/modules/sensor (@mr-kraken2411)
-infra/live/spoke-c/sensors/  Day 3: Account C's sensor aps1, from infra/modules/sensor (@mr-kraken2411)
+infra/live/spoke-b/platform/ Day 3: the same for account B, in us-east-1 and eu-west-1, plus its hp-ops topic (@Sair117)
+infra/live/spoke-c/platform/ Day 3: the same for account C, in ap-south-1, plus its hp-ops topic (@Sair117)
+infra/live/spoke-b/sensors/  Day 3: Account B's sensors use1 and euw1, from infra/modules/sensor, and their budget kill switch (@mr-kraken2411)
+infra/live/spoke-c/sensors/  Day 3: Account C's sensor aps1, from infra/modules/sensor, and its budget kill switch (@mr-kraken2411)
 infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot script); used by the spoke stacks
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
 infra/modules/account-trail/ Day 3: one account's CloudTrail trail (hp-trail), delivering to the hub bucket (@Sair117)
+infra/modules/kill-switch/ Day 3: budget hp-kill-switch that stops an account's instances at its limit; called from the stacks that own them (@Sair117)
+infra/modules/ops-topic/   Day 3: SNS topic hp-ops, where platform alerts go; emails subscribed in the console (@Sair117)
 infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules, hp-scorer, hp-reputation, hp-decide) and the Step Functions workflow hp-workflow (@ArhamKhalid1)
 services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, coverage; with tests
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
