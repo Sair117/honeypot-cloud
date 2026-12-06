@@ -22,6 +22,14 @@ through `hp-deploy`, after `infra/live/hub/*` and `infra/live/spoke-b/platform`
   Store `SENSOR_USE1_*` and `SENSOR_EUW1_*` **before** the first deploy, or
   the sensors boot dark (Cowrie refuses to start).
 
+**Budget kill switch** (`kill_switch.tf`, [module](../../../modules/kill-switch/README.md),
+[ADR-0006](../../../../docs/adr/0006-account-guardrails-on-the-free-plan.md)): if account B's
+actual cost this month passes $40 (credits excluded), AWS Budgets stops
+both sensors, `use1` (us-east-1) and `euw1` (eu-west-1). It lives here because it names the instance IDs,
+which change whenever a sensor is replaced. It reports to `hp-ops`
+(`infra/live/spoke-b/platform`); subscribe your email there. What to
+do when it fires is in the module's README.
+
 **Outputs:** `instance_ids` and `role_arns`. The Elastic IPs stay in the
 module's state and aren't re-exported.
 

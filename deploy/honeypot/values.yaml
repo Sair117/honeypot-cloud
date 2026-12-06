@@ -1,6 +1,9 @@
 # Defaults for the hub's k3s workloads. The release the approved deploy
 # writes (infra/live/hub/k3s) sets `registry` and the image tags, and the k3s
 # server installs it (ADR-0007). Nothing private belongs in this file:
+# Defaults for the hub's k3s workloads. The deploy step on the k3s server
+# sets `registry` and the two image tags at install time, from the release
+# parameter the approved deploy writes. Nothing private belongs in this file:
 # the registry holds the hub's account ID, so it's never committed.
 
 # The hub's ECR registry: <account>.dkr.ecr.us-east-1.amazonaws.com
