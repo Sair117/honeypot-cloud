@@ -1,12 +1,16 @@
 # infra/live/hub/ingestion
 
-Where the sensors' logs land in the hub (us-east-1). Owner: Member 1
-(@mr-kraken2411). Applied by CI, like every stack under `infra/live/`.
+Where the sensors' logs land in the hub (us-east-1), and the queue that tells
+the parser about them. Owner: Member 1 (@mr-kraken2411). Applied by CI, like
+every stack under `infra/live/`.
 
 | Resource | What it does |
 |---|---|
 | `hp-raw-logs-<suffix>` bucket | Fluent Bit on each sensor uploads raw Cowrie lines to `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz` ([data contract](../../../../docs/data-contract.md) section 3) |
-| Day 4 (planned) | S3 → SQS + DLQ for the parser |
+| Bucket notification | Each new object under `raw/` ending `.jsonl.gz` sends one message to the queue |
+| `hp-raw-events` SQS queue | Holds those messages for the parser (Day 6) |
+| `hp-raw-events-dlq` SQS queue | Messages the parser failed on 5 times |
+| `hp-raw-events-dlq-depth` alarm | Fires when the dead-letter queue holds anything. **No action yet** (see below) |
 
 **Who may write where.** One bucket-policy statement per sensor:
 
@@ -31,9 +35,48 @@ wrote), Block Public Access on, HTTPS only, `prevent_destroy`.
 are deleted 45 days after upload, older versions after 7 days, unfinished
 uploads after 7 days.
 
-**Outputs** `raw_bucket_name` and `raw_bucket_arn`, read by the spoke sensor
-stacks with `terraform_remote_state`. The name has a random suffix: it stays in
-state, never in git.
+## The queue
+
+**Only raw objects notify.** The filter is prefix `raw/` and suffix
+`.jsonl.gz`. `hp-decide` writes `enriched/<day>/<session_id>.json` into the
+same bucket, and those must never start the parser: the pipeline would feed
+itself. Don't widen the filter.
+
+A bucket has **one** notification configuration, and
+`aws_s3_bucket_notification.raw` owns it: add any new notification there.
+
+| Setting | `hp-raw-events` | `hp-raw-events-dlq` |
+|---|---|---|
+| Encryption | SSE-SQS (no KMS key) | SSE-SQS |
+| Retention | 4 days | 14 days (a moved message keeps its original send time) |
+| Visibility timeout | 360 s | default |
+| Redrive | to the DLQ after 5 receives | only `hp-raw-events` may use it |
+| Who may send | S3, for this bucket in the hub account; HTTPS only | moved by SQS; HTTPS only |
+
+- **Visibility timeout:** AWS advises at least 6 times the function's timeout
+  (plus any batching window). 360 s allows a parser timeout of up to 60 s.
+  Raise it first if the parser needs more.
+- **Who else can send:** a principal in the hub whose own IAM policy allows
+  `sqs:SendMessage` (the deploy role; a replay run by an admin,
+  [`scripts/`](../../../../scripts/README.md)).
+- **Don't poll these queues by hand** (console "Poll for messages", or
+  `receive-message`): each receive counts toward the 5, so looking can move a
+  message to the dead-letter queue.
+- **Until the parser exists** messages wait 4 days and expire. The objects
+  stay in the bucket; replay them by key.
+
+**The alarm has no action** because the hub has no SNS topic for platform
+alerts yet (`hp-ops`, [ADR-0006](../../../../docs/adr/0006-account-guardrails-on-the-free-plan.md);
+[open question](../../../../docs/open-questions.md)).
+
+**Outputs:** `raw_bucket_name` and `raw_bucket_arn`, read by the spoke sensor
+stacks and `hub/workflow`; `queue_name`, `queue_arn`, `queue_url`,
+`dlq_name`, `dlq_arn` and `dlq_url`, for the parser. The bucket name has a
+random suffix: it stays in state, never in git.
+
+**For the parser's role** (Day 6): `sqs:ReceiveMessage`, `sqs:DeleteMessage`
+and `sqs:GetQueueAttributes` on `queue_arn`, and `s3:GetObject` on
+`<raw_bucket_arn>/raw/*`.
 
 **Local plan** (Account A, read-only): put the 3 account IDs in a gitignored
 `accounts.secret.auto.tfvars` here, then `terraform init` and `terraform plan`
