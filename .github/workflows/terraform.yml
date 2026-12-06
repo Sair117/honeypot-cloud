@@ -32,6 +32,7 @@ on:
       - "infra/**"
       - "sensor/**"
       - "services/**"
+      - "deploy/**" # the chart: infra/live/hub/k3s packs it into the release
       - ".trivyignore"
       - ".github/workflows/terraform.yml"
       - ".github/scripts/**"
@@ -41,6 +42,7 @@ on:
       - "infra/**"
       - "sensor/**"
       - "services/**"
+      - "deploy/**" # the chart: infra/live/hub/k3s packs it into the release
       - ".trivyignore"
       - ".github/workflows/terraform.yml"
       - ".github/scripts/**"

@@ -1,0 +1,8 @@
+# Powers the node off; EC2 then stops it (instance_initiated_shutdown_behavior
+# = stop), so a forgotten cluster stops costing compute.
+[Unit]
+Description=hp-k3s: stop this node (auto-stop)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block poweroff

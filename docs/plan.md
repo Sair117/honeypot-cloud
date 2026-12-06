@@ -167,7 +167,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | 1 | Repo and conventions, Terraform remote state, `hp-team` role |
 | 2 | OIDC roles (`gha-plan`, `gha-apply`), spoke roles (`hp-plan`, `hp-deploy`), PR checks |
 | 3 | Deploy pipeline (plan comment, approval-gated apply, images → Trivy → ECR), Parameter Store, CloudTrail, budgets and kill switches, push protection, GuardDuty |
-| 4 | k3s: 2× t4g.small, DHMC, NetworkPolicy, kubectl over SSM |
+| 4 | k3s: 2× t3.small, run only when needed, DHMC, NetworkPolicy, kubectl over SSM ([ADR-0007](adr/0007-k3s-cluster-on-two-t3-small-nodes.md)) |
 | 6 | FastAPI (`/sessions`, `/sessions/{id}`, `/stats`, `/blocklist`, `/unmatched`): no table scans, 60 s cache, Helm chart |
 | 7 | SNS email alerts (fixed subject, defanged, ≤ 1 per IP per day), CloudWatch alarms, heartbeat check |
 | 9 | Grafana dashboards: world map, region comparison, top techniques, session detail, sensor health, unmatched commands |
@@ -192,7 +192,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | Decision | Why |
 |---|---|
 | GitHub Actions + OIDC, not CodePipeline | Free for public repos, and no long-lived AWS keys stored in GitHub |
-| k3s on 2× t4g.small, not EKS | EKS costs about $73/month for the control plane alone; the Free plan can't launch t3.medium |
+| k3s on 2× t3.small, not EKS, running only when needed | EKS costs about $73/month for the control plane alone; the Free plan can't launch t3.medium; our images are x86_64 only, so not t4g. Each node stops itself 6 hours after boot ([ADR-0007](adr/0007-k3s-cluster-on-two-t3-small-nodes.md)) |
 | Grafana (Infinity → FastAPI), no custom front end | Grafana covers the dashboards; a custom UI must justify itself |
 | Three accounts | Spreads the cost across everyone's credits and keeps attacker-facing machines out of the hub |
 | Custom Cowrie `userdb.txt` | The default accepts almost any password, so "successful login" would mean nothing |
@@ -216,8 +216,8 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
   80/443. IMDS hop limit 1. Fluent Bit ≥ 4.2 with `skip_long_lines` and a
   read-only log mount.
 - **Network** (M1 + M3, Days 3–4): sensor SG allows inbound 22 and outbound
-  80/443 only. k3s takes no inbound traffic from the internet; kubectl goes
-  over an SSM port-forward.
+  80/443 only. k3s takes no inbound traffic from the internet; kubectl runs in
+  a Session Manager shell on the server, and Grafana over an SSM port-forward.
 - **Credentials** (M3, Days 2–3): SSM through DHMC, not
   `AmazonSSMManagedInstanceCore`, so instance roles can't read Parameter Store,
   except each sensor's own `/hp/sensor/<code>/` values. Read-only CI roles
@@ -313,3 +313,4 @@ only launch free-tier-eligible instance types.
 | Day 7 (M3, 2026-12-05, ECR for the cluster) | `infra/live/hub/ecr` (PR open): repositories `hp-api` and `hp-grafana` for the images k3s will run (`services/api`, `services/grafana`; same settings: immutable tags, scan on push, lifecycle). No spoke pull policy: only the hub's own k3s nodes pull them. They go first, in their own PR, because the merge that adds an image's folder pushes it before Terraform runs. |
 | Day 7 (M3, 2026-12-05, PR checks) | `.github/workflows/checks.yml` (PR open): three checks on every PR, no AWS. **`checkov`** (Terraform, Dockerfiles, workflows, secrets; `.checkov.yaml`) fails the PR on any finding. Today's 3 findings got reasons: port 22 open to the world is the honeypot (CKV_AWS_24), an added zone would show as a subnet replacement in the plan (CKV_AWS_394), and no HEALTHCHECK in the sensor images, which systemd restarts (CKV_DOCKER_2, repo-wide, since editing a Dockerfile redeploys the sensors). **`python`** runs ruff, Bandit and every `tests/` folder's pytest suite on Python 3.13. **`terraform test`** runs each module's tests (sensor 6, ssm-default-host 3) with a mocked AWS provider, in a throwaway copy. Python tools install from hash-locked files (`.github/requirements/`, `--require-hashes`). All three become required status checks on `main` after the merge (done-means 3). |
 | Day 6 (M3, 2026-12-05, Helm chart) | `deploy/honeypot` (PR open): one chart for the k3s cluster, `hp-api` (2 replicas, one per node; PodDisruptionBudget; a new pod is ready before an old one stops, with a 5 s `preStop` pause) and `hp-grafana` (NodePort 30300 for the SSM tunnel; admin password generated once and kept, mounted as a file). Every container non-root, read-only root, no capabilities, `RuntimeDefault` seccomp, no service account token; namespace `honeypot` enforces Pod Security restricted. Default-deny network policies: only Grafana reaches the API, only the API reaches the metadata service (node role) and AWS on 443, Grafana has no internet. Images only from ECR by `tree-` tag; registry and tags set at install time. **Tested on a local 2-node k3s v1.36.7:** admission, the allow/deny matrix, the tunnel path from either node, one pod per node, and 0 failed requests in 4 rollouts (1 in 222 before the `preStop` pause). `.github/scripts/helm-checks.sh` (lint, render, guards, Checkov: 181 passed, 0 failed) runs in the `checkov` job of `checks.yml`, with Helm v4.3.2 pinned by SHA-256. |
+| Day 4 (M3, 2026-12-06, k3s cluster) | [ADR-0007](adr/0007-k3s-cluster-on-two-t3-small-nodes.md) (proposed) + `infra/modules/k3s-cluster` + `infra/live/hub/k3s` (PR open): `hp-k3s-server` and `hp-k3s-agent` on t3.small (not t4g: our images are x86_64 only), own VPC, no inbound from outside the nodes' security group, HTTPS out only, Session Manager for shells and the Grafana tunnel. k3s v1.36.7, ECR credential provider and Helm pinned by SHA-256. Each node stops itself 6 hours after boot. Roles: pull the two images, `GetItem`/`Query` on the API's 4 tables; the join token goes server → `/hp/k3s/join-token` → agent, never through Terraform. **Deploys are pulled:** the approved apply writes `release.zip` (namespace, chart, registry and tags) to a bucket only `gha-apply` may write, and the server installs a new one within 5 minutes with rollback on failure; the terraform workflow now also runs for `deploy/`. Tested: module `terraform test` (7, each break caught), the node script's setup and token steps with stubs (21), `hp-k3s deploy` against a local 2-node k3s v1.36.7 with the real API image (14: install, upgrade, a refused release rolled back and not retried, a release changing mid-download, two runs at once), setup on Amazon Linux 2023 with the real downloads and checksums. Next: the hub's $60 kill switch for the nodes (after PR #38). |

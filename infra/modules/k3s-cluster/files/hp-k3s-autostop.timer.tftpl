@@ -1,0 +1,11 @@
+# Stops the node ${hours} hours after every boot (ADR-0007). To keep it
+# running longer this time: sudo systemctl stop hp-k3s-autostop.timer
+[Unit]
+Description=hp-k3s: stop this node ${hours} hours after boot
+
+[Timer]
+OnBootSec=${hours}h
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
