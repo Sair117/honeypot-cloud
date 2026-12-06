@@ -1,0 +1,158 @@
+# hp-api (services/api): the read-only API Grafana reads (data contract
+# section 9). Reachable only inside the cluster (ClusterIP), and by the
+# network policies only from Grafana. It reads DynamoDB with the node role's
+# credentials, from the instance metadata service.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hp-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "api" | nindent 4 }}
+# It never talks to the Kubernetes API.
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hp-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "api" | nindent 4 }}
+  annotations:
+    checkov.io/skip1: CKV_K8S_43=Pinned by tree-<hash> tags, which ECR keeps immutable (ADR-0003); a digest would add nothing
+    checkov.io/skip2: CKV_K8S_15=Tags are immutable, so IfNotPresent always runs the same image, without an ECR call at every restart
+spec:
+  replicas: {{ .Values.api.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "honeypot.selector" "api" | nindent 6 }}
+  # Zero downtime: a new pod must be ready before an old one stops.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "honeypot.labels" . | nindent 8 }}
+        {{- include "honeypot.selector" "api" | nindent 8 }}
+    spec:
+      serviceAccountName: hp-api
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # One replica per node. Counted per rollout (pod-template-hash), so a
+      # new version spreads too, not just next to the old pods. A node that is
+      # down or cordoned (tainted) doesn't count, so both replicas still run
+      # on the other one.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: ["pod-template-hash"]
+          labelSelector:
+            matchLabels:
+              {{- include "honeypot.selector" "api" | nindent 14 }}
+      containers:
+        - name: api
+          image: {{ include "honeypot.image" (list . .Values.api.image) }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: AWS_REGION
+              value: {{ .Values.awsRegion | quote }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ .Values.awsRegion | quote }}
+            # IMDSv2 only (the nodes require it anyway).
+            - name: AWS_EC2_METADATA_V1_DISABLED
+              value: "true"
+            - name: SENSORS
+              value: {{ .Values.api.sensors | quote }}
+            - name: SESSIONS_TABLE
+              value: {{ .Values.api.tables.sessions | quote }}
+            - name: EVENTS_TABLE
+              value: {{ .Values.api.tables.events | quote }}
+            - name: ATTACKERS_TABLE
+              value: {{ .Values.api.tables.attackers | quote }}
+            - name: UNMATCHED_TABLE
+              value: {{ .Values.api.tables.unmatched | quote }}
+          # /health touches no AWS, so a DynamoDB outage (answered with 503)
+          # never restarts the pods.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Keep answering for 5 s after Kubernetes decides to stop the pod,
+          # while every node stops sending it traffic. Without it, a rollout
+          # dropped 1 request in 222 (deploy/README.md).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext:
+            {{- include "honeypot.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hp-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "api" | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "honeypot.selector" "api" | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+# A node drain (or a node restart through Kubernetes) keeps one API pod up.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hp-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "api" | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "honeypot.selector" "api" | nindent 6 }}

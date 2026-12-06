@@ -65,7 +65,7 @@ bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC +
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
-.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, Python checks, terraform test on every PR). See docs/conventions.md
+.github/                   Day 2-3: terraform workflow (plan on PRs, approval-gated apply); Day 7: checks workflow (Checkov, the Helm chart checks, Python checks, terraform test on every PR). See docs/conventions.md
 infra/live/hub/ecr/        Day 2-3: ECR repositories for the sensor images (@Sair117)
 infra/live/hub/ingestion/  Day 3: raw log bucket, one write-only prefix per sensor; Day 4: S3 -> queue hp-raw-events + DLQ and its alarm (@mr-kraken2411)
 infra/live/hub/platform/   Day 3: hub account settings: SSM Default Host Management, the CloudTrail bucket for all accounts + the hub's trail (ADR-0006) (@Sair117)
@@ -87,6 +87,7 @@ services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, cove
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
+deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
 ```
 

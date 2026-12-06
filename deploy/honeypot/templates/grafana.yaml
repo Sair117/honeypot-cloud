@@ -1,0 +1,167 @@
+{{- if .Values.grafana.enabled }}
+# hp-grafana (services/grafana): our Grafana image with the Infinity plugin,
+# the hp-api datasource and the dashboards built in. Its settings
+# (anonymous access off, no update checks, plugin path) are in the image;
+# this only wires it to the cluster.
+#
+# The admin password is made here, once: generated at the first install and
+# kept on every upgrade. Nobody types it in and it's in no file. Read it with
+# kubectl on the server (NOTES.txt).
+{{- $secretName := "hp-grafana-admin" }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secretName }}
+{{- $password := "" }}
+{{- if and $existing $existing.data (index $existing.data "admin-password") }}
+{{- /* checkov:skip=CKV_SECRET_6: template code that reads the stored password back from the cluster; no secret is in this file */}}
+{{- $password = index $existing.data "admin-password" | b64dec }}
+{{- else }}
+{{- $password = randAlphaNum 32 }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "grafana" | nindent 4 }}
+type: Opaque
+data:
+  admin-password: {{ $password | b64enc | quote }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hp-grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "grafana" | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hp-grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "grafana" | nindent 4 }}
+  annotations:
+    checkov.io/skip1: CKV_K8S_43=Pinned by tree-<hash> tags, which ECR keeps immutable (ADR-0003); a digest would add nothing
+    checkov.io/skip2: CKV_K8S_15=Tags are immutable, so IfNotPresent always runs the same image, without an ECR call at every restart
+spec:
+  # One: its state (users, sessions) is a SQLite file on an emptyDir, and
+  # everything that matters (datasource, dashboards) is provisioned from the
+  # image, so a restart loses nothing worth keeping.
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "honeypot.selector" "grafana" | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "honeypot.labels" . | nindent 8 }}
+        {{- include "honeypot.selector" "grafana" | nindent 8 }}
+      annotations:
+        # A new password (a fresh install) restarts Grafana with it.
+        checksum/admin-password: {{ $password | sha256sum | trunc 16 }}
+    spec:
+      serviceAccountName: hp-grafana
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10472
+        runAsGroup: 10472
+        fsGroup: 10472
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: grafana
+          image: {{ include "honeypot.image" (list . .Values.grafana.image) }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              value: admin
+            # Read from a file, so the password is never in the pod's
+            # environment (Grafana's __FILE convention).
+            - name: GF_SECURITY_ADMIN_PASSWORD__FILE
+              value: /etc/hp-grafana/admin-password
+            # The image's hp-api datasource points here; Infinity may call
+            # nothing else.
+            - name: HP_API_URL
+              value: http://hp-api.{{ .Release.Namespace }}.svc.cluster.local:8000
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Same as hp-api: finish open requests while traffic moves away.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          securityContext:
+            {{- include "honeypot.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/grafana
+            - name: tmp
+              mountPath: /tmp
+            - name: admin
+              mountPath: /etc/hp-grafana
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Mi
+        - name: admin
+          secret:
+            secretName: {{ $secretName }}
+            defaultMode: 0400
+---
+# A NodePort, so an SSM port-forward to a node reaches Grafana. The nodes'
+# security group takes no inbound traffic from the internet, so this port
+# is reachable only through that tunnel (and from inside the VPC).
+apiVersion: v1
+kind: Service
+metadata:
+  name: hp-grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "honeypot.labels" . | nindent 4 }}
+    {{- include "honeypot.selector" "grafana" | nindent 4 }}
+spec:
+  type: NodePort
+  selector:
+    {{- include "honeypot.selector" "grafana" | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      nodePort: {{ .Values.grafana.nodePort }}
+{{- end }}
