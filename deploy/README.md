@@ -114,3 +114,6 @@ from ECR. Both get checked on the real cluster.
 ```sh
 bash .github/scripts/helm-checks.sh   # lint, render, the guards, Checkov (if installed)
 ```
+
+CI runs the same script in the `checkov` job of
+`.github/workflows/checks.yml` on every PR, with a pinned Helm release.

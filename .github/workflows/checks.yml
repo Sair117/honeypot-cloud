@@ -4,7 +4,9 @@
 #   checkov         Terraform, Dockerfiles, workflows and secrets
 #                   (.checkov.yaml). Any failed check fails the PR; accepting
 #                   a finding means a skip with a written reason
-#                   (conventions.md, Terraform).
+#                   (conventions.md, Terraform). Then the Helm chart: lint,
+#                   render, its guards, and Checkov's Kubernetes checks on
+#                   what it renders (.github/scripts/helm-checks.sh).
 #   python          ruff, Bandit, and every service's pytest suite with moto
 #                   (.github/scripts/python-checks.sh).
 #   terraform test  each module's tests/, with a mocked AWS provider
@@ -15,7 +17,8 @@
 #
 # Tools come from hash-locked files in .github/requirements/ and install
 # with --require-hashes: like the SHA-pinned actions, a moved release can't
-# change what runs. Actions are pinned to full commit SHAs.
+# change what runs. Actions are pinned to full commit SHAs. Helm is a pinned
+# release checked against its published SHA-256, not the runner's own copy.
 
 name: checks
 
@@ -63,6 +66,26 @@ jobs:
 
       - name: Checkov
         run: checkov --config-file .checkov.yaml
+
+      # The checksum is the one published next to the release
+      # (get.helm.sh/helm-<version>-linux-amd64.tar.gz.sha256sum, and the
+      # release notes). Change both lines together.
+      - name: Install Helm (pinned, checksum-verified)
+        if: ${{ !cancelled() }}
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          curl -fsSL --proto '=https' -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/helm"
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP/helm" --strip-components=1 linux-amd64/helm
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
+      # Runs even if the repo-wide Checkov failed, so one PR shows both.
+      - name: Helm chart
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/helm-checks.sh
 
   python:
     name: python
