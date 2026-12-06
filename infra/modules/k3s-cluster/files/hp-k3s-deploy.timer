@@ -1,0 +1,10 @@
+# Server: look for a new release 3 minutes after boot, then every 5 minutes.
+[Unit]
+Description=hp-k3s: look for a new release
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

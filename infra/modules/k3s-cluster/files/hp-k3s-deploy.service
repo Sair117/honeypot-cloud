@@ -1,0 +1,10 @@
+# Server: installs the release the approved deploy wrote, when it's new
+# (ADR-0007). Started by hp-k3s-deploy.timer.
+[Unit]
+Description=hp-k3s: install a new release
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hp-k3s deploy
+TimeoutStartSec=15min

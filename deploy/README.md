@@ -38,8 +38,12 @@ helm upgrade --install hp deploy/honeypot -n honeypot \
   --set api.image.tag=tree-<hash> --set grafana.image.tag=tree-<hash>
 ```
 
-On the cluster, the k3s server's deploy step runs this whenever the approved
-deploy publishes new tags (comes with the k3s stack).
+On the cluster, nobody runs this by hand. The approved deploy packs
+`namespace.yaml`, the chart and the values above into a release
+(`infra/live/hub/k3s`), and the k3s server installs each new one within
+5 minutes, rolling back if it fails
+([ADR-0007](../docs/adr/0007-k3s-cluster-on-two-t3-small-nodes.md)). So a
+merge that changes `deploy/` deploys like any other.
 
 ## Network policies
 

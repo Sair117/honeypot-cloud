@@ -1,0 +1,15 @@
+# Server: puts the join token in Parameter Store once k3s is up, for the
+# agent (ADR-0007). Does nothing when it hasn't changed.
+[Unit]
+Description=hp-k3s: publish the join token
+After=k3s.service
+Requires=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hp-k3s publish-token
+Restart=on-failure
+RestartSec=60s
+
+[Install]
+WantedBy=multi-user.target
