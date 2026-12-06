@@ -1,0 +1,12 @@
+# The namespace the chart runs in, applied before `helm upgrade --install`.
+# Pod Security "restricted" is enforced: a pod that runs as root, keeps
+# capabilities, can gain privileges or has no seccomp profile is refused.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: honeypot
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

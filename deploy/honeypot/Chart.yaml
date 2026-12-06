@@ -1,0 +1,9 @@
+apiVersion: v2
+name: honeypot
+description: The hub's k3s workloads, never public. hp-api (the read-only FastAPI that Grafana reads) and hp-grafana.
+type: application
+# The chart's own version. Bump it when the templates change.
+version: 0.1.0
+# The images are tagged per build (tree-<hash>, ADR-0003), set at install time.
+appVersion: "tree"
+kubeVersion: ">=1.33.0-0"

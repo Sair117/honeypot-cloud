@@ -64,7 +64,9 @@ approvals dismissed when new commits arrive, all conversations resolved, linear
 history, no force pushes, no deletion, and three required status checks from
 `.github/workflows/checks.yml`, which runs on every PR:
 - **`checkov`:** Checkov on Terraform, Dockerfiles, workflows and secrets
-  (`.checkov.yaml`). A failed check blocks the merge.
+  (`.checkov.yaml`), then the Helm chart in `deploy/`: lint, render, its
+  guards, and Checkov's Kubernetes checks on what it renders
+  (`.github/scripts/helm-checks.sh`). A failed check blocks the merge.
 - **`python`:** ruff, Bandit and every `tests/` folder's pytest suite
   (`.github/scripts/python-checks.sh`).
 - **`terraform test`:** each module's `tests/`, with a mocked AWS provider
