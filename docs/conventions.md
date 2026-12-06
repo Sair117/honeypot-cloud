@@ -281,7 +281,7 @@ GitHub secret scanning with push protection is on. If it blocks your push,
 | Your account's security (MFA, users), billing, budgets | Anything Terraform manages | The root user (except billing tasks that require it) |
 | Looking around: logs, metrics, DynamoDB items, debugging | IAM for the system | Editing a Terraform-managed resource "just to test" |
 | GitHub settings | | |
-| Documented exceptions (e.g. typing API key values into Parameter Store) | | |
+| Documented exceptions (e.g. typing API key values into Parameter Store, subscribing your own email to `hp-ops`) | | |
 
 ## Handling attacker data
 
