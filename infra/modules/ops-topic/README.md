@@ -10,8 +10,9 @@ Owner: Member 3 (@Sair117). No inputs.
 | B | `infra/live/spoke-b/platform` | us-east-1 |
 | C | `infra/live/spoke-c/platform` | ap-south-1 |
 
-**Who may publish:** AWS Budgets, for this account's budgets only. People
-and roles in the account publish through their IAM permissions. The topic
+**Who may publish:** AWS Budgets, for this account's budgets only, and
+CloudWatch, for this account's alarms in the topic's region. People and
+roles in the account publish through their IAM permissions. The topic
 isn't encrypted: Budgets can't publish to
 one encrypted with the AWS-managed key, and customer-managed keys are on the
 never-use list. Messages hold costs and resource names only.
