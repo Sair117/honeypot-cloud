@@ -96,8 +96,8 @@ never in a file, issue or PR.
 only the three sensor roles `PutObject`, and `hp-team` has neither
 `s3:PutObject` there nor `sqs:SendMessage`. `--upload` and `--send` then stop
 with "Permission missing" (exit code 3). Today the hub's owner (@Sair117) can
-run them with hub admin credentials; another route is an
-[open question](../docs/open-questions.md).
+run them with hub admin credentials, once the team has agreed a run
+([Q10](../docs/open-questions.md), decided).
 
 Both commands act on **Account A** and need `boto3` (in a virtual environment,
 because `python -I` ignores per-user packages) and `HP_RAW_BUCKET`:

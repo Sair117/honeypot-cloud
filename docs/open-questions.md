@@ -139,7 +139,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q10. How do we run replay and synthetic data against AWS?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @Sair117, @mr-kraken2411
 - **Context:** only the sensor roles may write to the raw bucket, and
   `hp-team` is read-only, so `scripts/replay.py --upload` and `--send` fail for
@@ -152,7 +152,10 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
      No IAM change, but a new workflow, an admin role, and public logs.
 
   Member 1 proposes 1 until repeated end-to-end runs make it a burden.
-- **Answer:**
+- **Answer:** option 1, for now. `--upload` and `--send` are run with hub
+  admin credentials, once the team has agreed a run. Checked: the raw bucket
+  policy has no deny that would block that, and the bucket is versioned.
+  Revisit (options 2 and 3) if it becomes a burden.
 
 ## Q11. Can an unverified session still lead to a blocklist entry?
 
