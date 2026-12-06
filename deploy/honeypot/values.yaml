@@ -1,0 +1,71 @@
+# Defaults for the hub's k3s workloads. The release the approved deploy
+# writes (infra/live/hub/k3s) sets `registry` and the image tags, and the k3s
+# server installs it (ADR-0007). Nothing private belongs in this file:
+# Defaults for the hub's k3s workloads. The deploy step on the k3s server
+# sets `registry` and the two image tags at install time, from the release
+# parameter the approved deploy writes. Nothing private belongs in this file:
+# the registry holds the hub's account ID, so it's never committed.
+
+# The hub's ECR registry: <account>.dkr.ecr.us-east-1.amazonaws.com
+registry: ""
+
+# The hub's region: DynamoDB tables and ECR live here.
+awsRegion: us-east-1
+
+api:
+  image:
+    repository: hp-api
+    tag: "" # tree-<hash> (ADR-0003); required
+  # Two replicas, one per node where possible, so a node can restart (or a
+  # new image roll out) with the API still answering.
+  replicas: 2
+  # The sensors /stats always lists in sensor_health, even when quiet.
+  sensors: use1,euw1,aps1
+  tables:
+    sessions: hp-sessions
+    events: hp-events
+    attackers: hp-attackers
+    unmatched: hp-unmatched
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+grafana:
+  enabled: true
+  image:
+    repository: hp-grafana
+    tag: "" # tree-<hash>; required while grafana.enabled
+  # Reached only through an SSM port-forward to a node (the nodes take no
+  # inbound traffic from the internet): http://localhost:<local port>.
+  nodePort: 30300
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+networkPolicy:
+  # The instance metadata service: only the API's pods may reach it, for the
+  # node role's credentials (DynamoDB reads). The nodes allow 2 hops.
+  imdsCidr: 169.254.169.254/32
+  # Who may reach Grafana's port. The SSM tunnel's traffic starts on a node
+  # itself, and reaches the pod from that node's address in the pod network
+  # (k3s default 10.42.0.0/16), whichever node Grafana runs on. Traffic from
+  # anywhere else in the VPC keeps its own address and is refused (tested on
+  # k3s 1.36: deploy/README.md).
+  grafanaIngressCidrs:
+    - 10.42.0.0/16
+  # Never reachable from the API's pods on 443: private ranges and
+  # link-local (the metadata service is allowed separately, on port 80).
+  apiEgressExcept:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 169.254.0.0/16
+    - 100.64.0.0/10

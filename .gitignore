@@ -53,6 +53,9 @@ sensor/persona/persona.env
 # Local Fluent Bit proof-test files (made-up lines)
 sensor/.local-test/
 
+# scripts/: synthetic attack files, replay messages and key lists
+scripts/out/
+
 # ---------------------------------------------------------------
 # Python (Lambdas, FastAPI)
 # ---------------------------------------------------------------

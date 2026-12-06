@@ -112,6 +112,23 @@ time.
 event's `sensor` differs from the key prefix, the event is stored with
 `verified: false`, and its session can never put an IP on the blocklist.
 
+**How the parser hears about new objects:** each new object under `raw/` ending
+`.jsonl.gz` puts an S3 event notification on the SQS queue `hp-raw-events`
+(`infra/live/hub/ingestion`). The message body is S3's JSON:
+
+```json
+{"Records": [{"eventSource": "aws:s3", "eventName": "ObjectCreated:Put",
+  "s3": {"bucket": {"name": "<raw bucket>"},
+         "object": {"key": "raw/euw1/2026-12-01/081402-AbC12345.jsonl.gz", "size": 412}}}]}
+```
+
+- `object.key` is **URL-encoded** like a form (decode with `unquote_plus`).
+- S3 also sends one `s3:TestEvent` message, with no `Records`, when the
+  notification is set up: delete and ignore it.
+- A message can arrive twice and in any order.
+- `scripts/replay.py` sends the same shape, with `configurationId`
+  `hp-replay`; its `object.size` may be missing.
+
 ## 4. Workflow start (parser → Step Functions)
 
 The parser starts the workflow when `cowrie.session.closed` arrives **and** the

@@ -127,3 +127,43 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 - **Context:** fill in the names, instructor, group number and date on the
   submitted copy. The copy itself stays out of git.
 - **Answer:**
+
+## Q9. Where does the hub's dead-letter alarm send?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** `hp-raw-events-dlq-depth` (`infra/live/hub/ingestion`) has no
+  action: the hub has no `hp-ops` SNS topic yet (ADR-0006). Which stack creates
+  the hub's topic? The alarm then gets its `alarm_actions`.
+- **Answer:**
+
+## Q10. How do we run replay and synthetic data against AWS?
+
+- **Status:** decided
+- **Owner:** @Sair117, @mr-kraken2411
+- **Context:** only the sensor roles may write to the raw bucket, and
+  `hp-team` is read-only, so `scripts/replay.py --upload` and `--send` fail for
+  teammates. Done-means 2 needs the replay to run. Options:
+  1. @Sair117 runs them with hub admin credentials. No change.
+  2. A narrow `hp-team` policy in `bootstrap/hub`: `sqs:SendMessage` on
+     `hp-raw-events`, and `s3:PutObject` only on `SYN`-marked raw keys.
+     `hp-team` then isn't read-only any more, for every teammate.
+  3. A manual, approval-gated workflow that runs them as `gha-apply`.
+     No IAM change, but a new workflow, an admin role, and public logs.
+
+  Member 1 proposes 1 until repeated end-to-end runs make it a burden.
+- **Answer:** option 1, for now. `--upload` and `--send` are run with hub
+  admin credentials, once the team has agreed a run. Checked: the raw bucket
+  policy has no deny that would block that, and the bucket is versioned.
+  Revisit (options 2 and 3) if it becomes a burden.
+
+## Q11. Can an unverified session still lead to a blocklist entry?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** `scoring.summarize_history` counts every session of the IP from
+  the last 7 days, verified or not, and `hp-decide` blocks when the *current*
+  session is verified. So an unverified 60-point session can raise the score
+  that a later verified session is blocked on. The plan says blocklist entries
+  come only from verified sessions. Intended?
+- **Answer:**

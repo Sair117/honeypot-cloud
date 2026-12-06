@@ -64,7 +64,9 @@ approvals dismissed when new commits arrive, all conversations resolved, linear
 history, no force pushes, no deletion, and three required status checks from
 `.github/workflows/checks.yml`, which runs on every PR:
 - **`checkov`:** Checkov on Terraform, Dockerfiles, workflows and secrets
-  (`.checkov.yaml`). A failed check blocks the merge.
+  (`.checkov.yaml`), then the Helm chart in `deploy/`: lint, render, its
+  guards, and Checkov's Kubernetes checks on what it renders
+  (`.github/scripts/helm-checks.sh`). A failed check blocks the merge.
 - **`python`:** ruff, Bandit and every `tests/` folder's pytest suite
   (`.github/scripts/python-checks.sh`).
 - **`terraform test`:** each module's `tests/`, with a mocked AWS provider
@@ -84,6 +86,7 @@ repo**:
 | `bootstrap/hub/` | `bootstrap/hub/terraform.tfstate` |
 | `infra/live/hub/geo/` | `infra/live/hub/geo/terraform.tfstate` |
 | `infra/live/hub/ingestion/` | `infra/live/hub/ingestion/terraform.tfstate` |
+| `infra/live/hub/k3s/` | `infra/live/hub/k3s/terraform.tfstate` |
 | `infra/live/hub/pipeline/` | `infra/live/hub/pipeline/terraform.tfstate` |
 | `infra/live/hub/platform/` | `infra/live/hub/platform/terraform.tfstate` |
 | `infra/live/hub/tables/` | `infra/live/hub/tables/terraform.tfstate` |
@@ -279,7 +282,7 @@ GitHub secret scanning with push protection is on. If it blocks your push,
 | Your account's security (MFA, users), billing, budgets | Anything Terraform manages | The root user (except billing tasks that require it) |
 | Looking around: logs, metrics, DynamoDB items, debugging | IAM for the system | Editing a Terraform-managed resource "just to test" |
 | GitHub settings | | |
-| Documented exceptions (e.g. typing API key values into Parameter Store) | | |
+| Documented exceptions (e.g. typing API key values into Parameter Store, subscribing your own email to `hp-ops`) | | |
 
 ## Handling attacker data
 
