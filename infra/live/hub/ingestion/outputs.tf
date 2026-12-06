@@ -30,7 +30,7 @@ output "queue_url" {
 }
 
 output "dlq_name" {
-  description = "Name of the dead-letter queue (messages the parser failed on 3 times)."
+  description = "Name of the dead-letter queue (messages the parser failed on 5 times)."
   value       = aws_sqs_queue.raw_events_dlq.name
 }
 

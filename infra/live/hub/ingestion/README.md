@@ -9,7 +9,7 @@ every stack under `infra/live/`.
 | `hp-raw-logs-<suffix>` bucket | Fluent Bit on each sensor uploads raw Cowrie lines to `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz` ([data contract](../../../../docs/data-contract.md) section 3) |
 | Bucket notification | Each new object under `raw/` ending `.jsonl.gz` sends one message to the queue |
 | `hp-raw-events` SQS queue | Holds those messages for the parser (Day 6) |
-| `hp-raw-events-dlq` SQS queue | Messages the parser failed on 3 times |
+| `hp-raw-events-dlq` SQS queue | Messages the parser failed on 5 times |
 | `hp-raw-events-dlq-depth` alarm | Fires when the dead-letter queue holds anything. **No action yet** (see below) |
 
 **Who may write where.** One bucket-policy statement per sensor:
@@ -50,7 +50,7 @@ A bucket has **one** notification configuration, and
 | Encryption | SSE-SQS (no KMS key) | SSE-SQS |
 | Retention | 4 days | 14 days (a moved message keeps its original send time) |
 | Visibility timeout | 360 s | default |
-| Redrive | to the DLQ after 3 receives | only `hp-raw-events` may use it |
+| Redrive | to the DLQ after 5 receives | only `hp-raw-events` may use it |
 | Who may send | S3, for this bucket in the hub account; HTTPS only | moved by SQS; HTTPS only |
 
 - **Visibility timeout:** AWS advises at least 6 times the function's timeout
@@ -60,7 +60,7 @@ A bucket has **one** notification configuration, and
   `sqs:SendMessage` (the deploy role; a replay run by an admin,
   [`scripts/`](../../../../scripts/README.md)).
 - **Don't poll these queues by hand** (console "Poll for messages", or
-  `receive-message`): each receive counts toward the 3, so looking can move a
+  `receive-message`): each receive counts toward the 5, so looking can move a
   message to the dead-letter queue.
 - **Until the parser exists** messages wait 4 days and expire. The objects
   stay in the bucket; replay them by key.

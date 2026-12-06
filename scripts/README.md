@@ -113,7 +113,7 @@ python -I scripts/replay.py --keys-file scripts/out/keys.txt --send
 - `--upload` accepts only `SYN`-marked files, so it can't overwrite a sensor's
   object.
 - `--send` is for objects that are already there. For a key that isn't, the
-  parser fails 3 times and the message lands in the dead-letter queue.
+  parser fails 5 times and the message lands in the dead-letter queue.
 - Replaying is safe to repeat: the parser's writes are idempotent, and Step
   Functions ignores a second execution with the same session ID. To see a new
   analysis run, make new synthetic sessions (new `--seed`).

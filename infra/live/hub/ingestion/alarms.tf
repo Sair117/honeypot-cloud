@@ -6,7 +6,7 @@
 # alarm_actions here once the hub's topic exists.
 resource "aws_cloudwatch_metric_alarm" "raw_events_dlq" {
   alarm_name        = "hp-raw-events-dlq-depth"
-  alarm_description = "Messages in ${aws_sqs_queue.raw_events_dlq.name}: the parser failed 3 times on a raw log object."
+  alarm_description = "Messages in ${aws_sqs_queue.raw_events_dlq.name}: the parser failed 5 times on a raw log object."
 
   namespace   = "AWS/SQS"
   metric_name = "ApproximateNumberOfMessagesVisible"
