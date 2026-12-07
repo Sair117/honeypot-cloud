@@ -2,9 +2,9 @@
 # session moves", step 3): every new raw log object sends one message here.
 # A message the parser fails on 5 times moves to the dead-letter queue.
 #
-# The parser (Day 6) reads this queue. Until then messages wait up to 4 days
-# and then expire; the objects stay in the bucket, and scripts/replay.py can
-# point the parser at them again.
+# The parser (hub/parser) reads this queue. While it's off, messages wait up to
+# 4 days and then expire; the objects stay in the bucket, and scripts/replay.py
+# can point the parser at them again.
 
 locals {
   # Only raw log objects start the parser. The same bucket also gets
@@ -39,9 +39,9 @@ resource "aws_sqs_queue" "raw_events" {
   sqs_managed_sse_enabled    = true
 
   # 5, not 3: when Lambda is throttled, its polling still receives the
-  # message, and that counts as a receive. The account's concurrency limit is
-  # 10, so a good file could otherwise reach the DLQ without ever being parsed.
-  # AWS advises at least 5 for a Lambda consumer.
+  # message, and that counts as a receive, so a good file could otherwise reach
+  # the DLQ without ever being parsed. AWS advises at least 5 for a Lambda
+  # consumer.
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.raw_events_dlq.arn
     maxReceiveCount     = 5
