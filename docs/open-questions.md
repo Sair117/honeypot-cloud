@@ -134,7 +134,8 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 - **Owner:** @Sair117
 - **Context:** `hp-raw-events-dlq-depth` (`infra/live/hub/ingestion`) has no
   action: the hub has no `hp-ops` SNS topic yet (ADR-0006). Which stack creates
-  the hub's topic? The alarm then gets its `alarm_actions`.
+  the hub's topic? The alarm then gets its `alarm_actions`. Do the parser's
+  Lambda error alarms go to the same topic?
 - **Answer:**
 
 ## Q10. How do we run replay and synthetic data against AWS?
@@ -166,4 +167,66 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   session is verified. So an unverified 60-point session can raise the score
   that a later verified session is blocked on. The plan says blocklist entries
   come only from verified sessions. Intended?
+- **Answer:**
+
+## Q12. Is the hub's Lambda concurrency limit 1,000?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** `aws lambda get-account-settings` in the hub (us-east-1) read
+  1,000 on 2026-12-07. The repo says 10: a comment in
+  `infra/live/hub/ingestion/queue.tf`, the `CKV_AWS_115` skip reasons in
+  `hub/geo` and `hub/workflow`, and the Day 4 status row. Member 1 plans 5
+  reserved executions for `hp-parser`, with at most 2 concurrent runs from the
+  queue ([plan](plan.md#security-controls-owner-due-day)).
+- **Answer:**
+
+## Q13. Which stack does the parser live in?
+
+- **Status:** open
+- **Owner:** @Sair117, @mr-kraken2411
+- **Context:** Member 1 proposes `infra/live/hub/parser`. It applies before
+  `tables` and `workflow`, so it can't read their outputs: it would use the
+  fixed names (`hp-events`, `hp-sessions`, `hp-workflow`) and build the ARNs.
+  [Conventions](conventions.md#terraform) lists a `hub/pipeline/` state key
+  with no stack behind it. Replace that row with `hub/parser`?
+- **Answer:**
+
+## Q14. When do we replay the backlog and run the first synthetic test?
+
+- **Status:** open
+- **Owner:** @Sair117, @mr-kraken2411
+- **Context:** both need hub admin credentials (Q10), after the parser is
+  deployed. Objects with no message left (uploaded before #39, or expired
+  after 4 days) need `replay.py --send`; Member 1 prepares the key list. For
+  the end-to-end test,
+  should `--upload` include the `high_risk` and `unverified` cases? They add a
+  blocklist entry and ask for an alert ([scripts](../scripts/README.md)).
+- **Answer:**
+
+## Q15. Will CI lint and test `scripts/`?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** raised in the review of #39. `.github/scripts/python-checks.sh`
+  doesn't look at `scripts/`.
+- **Answer:**
+
+## Q16. Who stores the team allowlist?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** `hp-decide` reads `/hp/allowlist/team-ips`; if it isn't stored,
+  nobody is exempt. It has to be there before the first real block. The values
+  stay private.
+- **Answer:**
+
+## Q17. Is a failed command counted twice in coverage?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** for an unknown command, `scripts/synthetic_attack.py` writes
+  both `cowrie.command.input` and `cowrie.command.failed`, and
+  `rules.analyse` counts both. If real Cowrie does the same, `total_commands`
+  counts that command twice and lowers the coverage %.
 - **Answer:**
