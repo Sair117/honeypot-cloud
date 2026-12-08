@@ -92,6 +92,8 @@ services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily black
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
+infra/live/hub/parser/     Day 6: Lambda hp-parser and its trigger on hp-raw-events (@mr-kraken2411)
+services/parser/           Day 6: raw logs -> hp-events and hp-sessions, the gate, the workflow start; with tests
 ```
 
 More folders (`infra/live/spoke-*/`, `services/`, `deploy/`) arrive as the

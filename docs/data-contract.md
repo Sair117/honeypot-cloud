@@ -108,6 +108,10 @@ time.
 | `cowrie.session.closed` | `duration_ms` (milliseconds in Cowrie 3.x; the parser stores `duration_s` = `duration_ms` / 1000) |
 | anything else | stored as-is (truncated), not counted |
 
+**Skipped lines:** the parser skips (and counts) a line that isn't the wrapper
+above, or whose event lacks a valid `eventid` (`cowrie.…`), `session` (hex),
+`src_ip` or `timestamp`.
+
 **Verification:** Cowrie's `sensor_name` is set to the region code. If an
 event's `sensor` differs from the key prefix, the event is stored with
 `verified: false`, and its session can never put an IP on the blocklist.
@@ -171,7 +175,8 @@ in the system uses `Scan`.**
 | **TTL** | `expires_at`, 30 days |
 
 The sort key is built only from the event itself, so writing the same event
-twice overwrites the same item. That's what makes it idempotent.
+twice overwrites the same item. That's what makes it idempotent. `expires_at`
+is the event's time plus 30 days.
 
 ```json
 {
@@ -221,6 +226,7 @@ twice overwrites the same item. That's what makes it idempotent.
   "uploads_count": 0,
   "gated": true,
   "verified": true,
+  "events_count": 15,
   "analysis": {
     "analysed_at": "2026-12-01T08:18:12.100000Z",
     "session_score": 55,
@@ -237,7 +243,15 @@ twice overwrites the same item. That's what makes it idempotent.
 }
 ```
 
-- `status` is one of `open`, `closed` or `swept`.
+- `status` is one of `open`, `closed` or `swept`. `end_ts` and `duration_s`
+  are absent while a session is open.
+- `src_ip`, `start_ts` and `day` come from the session's earliest event.
+- `login_attempts` counts failed and successful logins; `commands_count`
+  counts `cowrie.command.input` only (`command.failed` repeats a command);
+  `downloads_count` and `uploads_count` leave out failed downloads.
+- `verified` is true only if every event of the session is.
+- `events_count` is the number of events the summary was built from. The parser
+  uses it so an older view never replaces a newer one.
 - `analysis` exists only for gated sessions.
 - `evidence` is the command that matched, truncated to 256 characters.
 - `geo` is filled for **every** session (GeoLite2 City + ASN, local lookup).
