@@ -1,6 +1,7 @@
 # 6. Account guardrails on the Free plan: CloudTrail, a budget kill switch, no GuardDuty
 
-- **Status:** Proposed
+- **Status:** Accepted (PRs #37, #38 and #46). Live in all three accounts once
+  #46 is applied
 - **Date:** 2026-12-05
 - **Deciders:** @Sair117, @mr-kraken2411, @ArhamKhalid1
 
@@ -49,8 +50,8 @@ Cost, Detection). Building them, we found:
   (`aws:SourceArn`), so a spoke can't write into another account's folder.
   Nothing in a spoke can change or delete files already delivered.
 - **Order:** the hub's bucket and trail come first. B's trail (us-east-1)
-  and C's (ap-south-1) follow in a second PR, once the bucket exists. Their
-  plan reads the bucket's name from the hub stack's output.
+  and C's (ap-south-1) follow in a second PR (#46), once the bucket exists.
+  Their plan reads the bucket's name from the hub stack's output.
 
 **2. No GuardDuty. Alerts read from the trail instead,** built with the
 Day-7 alarms:
@@ -73,15 +74,18 @@ Day-7 alarms:
 - At 100 %, its action automatically stops that account's instances through
   SSM: the sensors in B and C, the k3s nodes in the hub.
 - **It lives in the stack that owns the instances** (`spoke-b/sensors`,
-  `spoke-c/sensors`, and later the hub's k3s stack). Terraform then updates
+  `spoke-c/sensors` and `hub/k3s`). Terraform then updates
   the instance IDs in the same apply that replaces a sensor.
 - Execution role: AWS's managed
   `AWSBudgetsActions_RolePolicyForResourceAdministrationWithSSM`. It may
   start or stop instances only through SSM's `AWS-StopEC2Instance` and
   `AWS-StartEC2Instance` documents (and their RDS equivalents). The role
   trusts only `budgets.amazonaws.com`, for this account's budgets.
-- The action's subscriber is an SNS topic, `hp-ops`, in each account's
-  platform stack. Each person subscribes their own email in the console, so
+- The action's subscriber is an SNS topic, `hp-ops`: in each spoke's
+  platform stack, and in the hub's `infra/live/hub/alerts`. The hub's needs a
+  stack of its own because stacks apply in alphabetical order, and
+  `hub/ingestion` and `hub/k3s`, which report to it, sort before
+  `hub/platform`. Each person subscribes their own email in the console, so
   no email is in git, CI or Terraform state.
 - The alert budgets ($30/$60/$90) stay as each owner's console budget.
 

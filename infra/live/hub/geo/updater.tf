@@ -75,7 +75,7 @@ resource "aws_iam_role_policy" "updater" {
 }
 
 resource "aws_lambda_function" "updater" {
-  #checkov:skip=CKV_AWS_115:Reserved concurrency would come out of a new account's 10-execution limit; a weekly schedule runs one at a time anyway
+  #checkov:skip=CKV_AWS_115:Not needed: a weekly schedule runs one at a time, and the account's limit (1,000) leaves plenty unreserved
   #checkov:skip=CKV_AWS_116:No DLQ: a failed weekly run just logs an error, and next week's run (or a manual invoke) retries
   #checkov:skip=CKV_AWS_117:No VPC: it only calls MaxMind, SSM and S3 over HTTPS, and a VPC would need a NAT Gateway (never-use list)
   #checkov:skip=CKV_AWS_173:The environment holds only bucket and parameter names, no secrets

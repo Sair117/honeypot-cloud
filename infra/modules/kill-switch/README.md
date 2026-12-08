@@ -29,7 +29,7 @@ image changes, so the same apply has to update the action.
 |---|---|---|---|
 | B | `infra/live/spoke-b/sensors` | $40 | `use1` (us-east-1), `euw1` (eu-west-1) |
 | C | `infra/live/spoke-c/sensors` | $40 | `aps1` (ap-south-1) |
-| A (hub) | the k3s stack, when it exists | $60 | the k3s nodes |
+| A (hub) | `infra/live/hub/k3s` | $60 | `hp-k3s-server`, `hp-k3s-agent` (us-east-1) |
 
 ## Limits to know
 

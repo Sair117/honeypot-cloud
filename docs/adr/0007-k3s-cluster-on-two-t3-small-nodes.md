@@ -44,8 +44,8 @@ Built by `infra/modules/k3s-cluster`, deployed by `infra/live/hub/k3s`.
 boot: a systemd timer powers it off, and EC2 stops it
 (`instance_initiated_shutdown_behavior = stop`). Start both from the EC2
 console. Every boot step can run again safely, so a node can be stopped at any
-time, even during its first boot. The hub's budget kill switch (ADR-0006)
-covers the nodes once its module is merged (the next PR).
+time, even during its first boot. The hub's budget kill switch (ADR-0006,
+$60, `infra/live/hub/k3s/kill_switch.tf`) is the backstop.
 
 **3. Nothing reaches the nodes from outside.** Their security group admits
 only each other (the k3s API, the kubelet, flannel's VXLAN). Out, HTTPS only.
@@ -124,8 +124,9 @@ are upgraded.
     nothing.
 - **New nodes start running.** An apply that builds or replaces them starts
   them; the 6-hour stop limits that cost.
-- **The first boot is the slowest** (OS updates, downloads). A new release
-  is installed within 5 minutes once the cluster is up.
+- **The first boot is the slowest** (OS updates, downloads). On the first
+  cluster (2026-12-06) the API was serving about 3.5 minutes after boot. A
+  new release is installed within 5 minutes once the cluster is up.
 - **Only the hub owner can start or stop the cluster,** since `hp-team` is
   read-only. If teammates need to, a narrow start/stop permission is a
   `bootstrap/hub` change.

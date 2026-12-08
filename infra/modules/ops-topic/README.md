@@ -7,6 +7,7 @@ Owner: Member 3 (@Sair117). No inputs.
 
 | Account | Stack | Region |
 |---|---|---|
+| A (hub) | `infra/live/hub/alerts` | us-east-1 |
 | B | `infra/live/spoke-b/platform` | us-east-1 |
 | C | `infra/live/spoke-c/platform` | ap-south-1 |
 
@@ -19,7 +20,8 @@ never-use list. Messages hold costs and resource names only.
 
 **Other stacks build the ARN** (`arn:aws:sns:<region>:<account>:hp-ops`)
 instead of reading this stack's state, so their plan works before the topic
-exists. The platform stack sorts first, so it's applied first.
+exists. The stack that makes it sorts before the stacks that use it, so
+it's applied first.
 
 ## Getting the alerts (each person, once)
 

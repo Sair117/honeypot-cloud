@@ -84,16 +84,19 @@ repo**:
 | Stack folder | State key |
 |---|---|
 | `bootstrap/hub/` | `bootstrap/hub/terraform.tfstate` |
+| `infra/live/hub/alerts/` | `infra/live/hub/alerts/terraform.tfstate` |
+| `infra/live/hub/ecr/` | `infra/live/hub/ecr/terraform.tfstate` |
 | `infra/live/hub/geo/` | `infra/live/hub/geo/terraform.tfstate` |
 | `infra/live/hub/ingestion/` | `infra/live/hub/ingestion/terraform.tfstate` |
 | `infra/live/hub/k3s/` | `infra/live/hub/k3s/terraform.tfstate` |
 | `infra/live/hub/parser/` | `infra/live/hub/parser/terraform.tfstate` |
 | `infra/live/hub/platform/` | `infra/live/hub/platform/terraform.tfstate` |
 | `infra/live/hub/tables/` | `infra/live/hub/tables/terraform.tfstate` |
+| `infra/live/hub/workflow/` | `infra/live/hub/workflow/terraform.tfstate` |
 | `infra/live/spoke-b/platform/` | `infra/live/spoke-b/platform/terraform.tfstate` |
 | `infra/live/spoke-b/sensors/` | `infra/live/spoke-b/sensors/terraform.tfstate` |
-| `infra/live/hub/workflow/` | `infra/live/hub/workflow/terraform.tfstate` |
 | `infra/live/spoke-c/platform/` | `infra/live/spoke-c/platform/terraform.tfstate` |
+| `infra/live/spoke-c/sensors/` | `infra/live/spoke-c/sensors/terraform.tfstate` |
 
 That way two stacks can never share a key by accident.
 
