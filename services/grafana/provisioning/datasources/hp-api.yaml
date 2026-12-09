@@ -1,0 +1,23 @@
+# The only datasource: hp-api, through the Infinity plugin (data contract
+# section 9). HP_API_URL comes from the Helm chart (deploy/honeypot), so the
+# same image works in any namespace.
+apiVersion: 1
+
+# Anything else someone adds in the UI is gone at the next restart (the
+# database is an emptyDir), and this one can't be edited there.
+datasources:
+  - name: hp-api
+    uid: hp-api
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    isDefault: true
+    editable: false
+    # Dashboards call relative paths (/stats, /sessions, ...) under this URL.
+    url: ${HP_API_URL}
+    jsonData:
+      # Infinity refuses any URL outside this list, so a dashboard or an
+      # Explore query can reach hp-api and nothing else (plan.md, Security
+      # controls). The network policy blocks everything else too.
+      allowedHosts:
+        - ${HP_API_URL}
+      timeoutInSeconds: 30

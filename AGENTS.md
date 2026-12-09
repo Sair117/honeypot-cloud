@@ -91,6 +91,7 @@ services/scorer/           Day 6: session and attacker scores, saved to hp-sessi
 services/api/              Day 6-7: hp-api, the read-only FastAPI that Grafana reads (runs on k3s); with tests
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
+services/grafana/          Day 9: hp-grafana image: Grafana 13.4 (distroless) + Infinity, the hp-api datasource and 3 dashboards; with tests (@Sair117)
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
 infra/live/hub/parser/     Day 6: Lambda hp-parser and its trigger on hp-raw-events (@mr-kraken2411)

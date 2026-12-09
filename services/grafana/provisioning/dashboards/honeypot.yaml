@@ -1,0 +1,14 @@
+# The dashboards in /etc/grafana/dashboards (services/grafana/dashboards).
+# They're part of the image: change the JSON in git, not in the UI.
+apiVersion: 1
+
+providers:
+  - name: honeypot
+    orgId: 1
+    folder: Honeypot
+    folderUid: hp
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

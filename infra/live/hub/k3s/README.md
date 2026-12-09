@@ -73,8 +73,10 @@ internet.
 3. To see what happened (on the server):
    `sudo journalctl -u hp-k3s-deploy -n 50`, and `sudo helm -n honeypot history hp --kubeconfig /etc/rancher/k3s/k3s.yaml`.
 
-**No release yet** until the `hp-api` image exists. Grafana stays off until
-the `hp-grafana` image does.
+**Grafana** is on in every release once the `hp-grafana` image
+(`services/grafana`) is in ECR; until then the release leaves it off. The
+merge that adds or changes that image pushes it first, then writes the
+release, so the server installs both together.
 
 **A release that failed** was rolled back to the last good one, and isn't
 tried again until a new release arrives or the server reboots. To try it
