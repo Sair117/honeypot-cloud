@@ -9,13 +9,16 @@ installs. Account A, us-east-1. Owner: Member 3 (@Sair117).
 |---|---|
 | `cluster.tf` | The module: VPC, security group, roles, `hp-k3s-server` and `hp-k3s-agent` |
 | `release.tf` | Bucket `hp-k3s-<suffix>` and `release.zip`: `deploy/namespace.yaml`, the chart, and the registry and image tags of this deploy |
+| `kill_switch.tf` | The hub's budget kill switch ([module](../../../modules/kill-switch/README.md), ADR-0006): at $60 a month, credits excluded, it stops both nodes and tells `hp-ops` ([`hub/alerts`](../alerts/README.md)) |
 
 This stack uses `var.image_tags`, so CI skips it when the images weren't
 pushed.
 
-**Expected plan, first time:** 24 to add (18 in the module, 6 for the bucket),
-25 once the `hp-api` image exists (the release). After that, the plan changes
-`aws_s3_object.release` only when `deploy/` or an image tag changed.
+**Plan:** the first apply (2026-12-06) added 25: 18 in the module, 6 for the
+bucket, and the release. The kill switch adds 4 (a budget, its action, and the
+action's role and policy). After that, the plan changes
+`aws_s3_object.release` only when `deploy/` or an image tag changed, and the
+kill switch's action only when the nodes are rebuilt (new instance IDs).
 
 ## Starting and stopping
 
@@ -23,11 +26,17 @@ The cluster runs only when someone needs it. **Each node stops itself 6 hours
 after it boots.**
 
 - **Start:** EC2 console → us-east-1 → **Instances** → select `hp-k3s-server`
-  and `hp-k3s-agent` → **Instance state** → **Start instance**. The first boot
-  takes a few minutes longer than later ones (OS updates and downloads).
+  and `hp-k3s-agent` → **Instance state** → **Start instance**. On the first
+  boot (2026-12-06), Session Manager had both nodes after about 30 seconds,
+  and the API was serving after about 3.5 minutes. Later boots skip the
+  downloads.
 - **Stop early:** the same, **Stop instance**.
 - **Keep it running longer this time** (a Session Manager shell on each node):
   `sudo systemctl stop hp-k3s-autostop.timer`. The next boot sets it again.
+- **If the kill switch stopped them** (an email from `hp-ops`), the month's
+  cost passed $60. Find out why before starting them again. Budgets won't run
+  the action again until it's reset: Billing → **Budgets** → `hp-kill-switch`
+  → the action → **Reset** (ADR-0006).
 
 New nodes (the first apply, or a change that rebuilds them) start on their own.
 
@@ -98,7 +107,22 @@ on the server:
 3. The API reads DynamoDB through IMDS:
    `sudo k3s kubectl -n honeypot exec deploy/hp-api -- python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/stats').status)"`
    prints `200`.
-4. `sudo journalctl -u hp-k3s-deploy | tail`: `release ... installed`.
+4. `sudo journalctl -u hp-k3s-deploy --no-pager | grep 'hp-k3s:'`: a line
+   ending `release "…" installed`. (`tail` isn't enough: the 5-minute timer's
+   runs that find nothing new log nothing but systemd's own lines.)
+5. Only the API's pods reach IMDS. A throwaway pod with another label tries:
+
+   ```sh
+   IMG=$(sudo k3s kubectl -n honeypot get deploy hp-api -o jsonpath='{.spec.template.spec.containers[0].image}')
+   sudo k3s kubectl -n honeypot run imds-test --rm -i --restart=Never --image="$IMG" --override-type=strategic --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"imds-test","command":["python","-c","import urllib.request as u; u.urlopen(u.Request(\"http://169.254.169.254/latest/api/token\",method=\"PUT\",headers={\"X-aws-ec2-metadata-token-ttl-seconds\":\"60\"}),timeout=5); print(\"REACHED IMDS\")"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+   ```
+
+   It must end in `Connection refused` (k3s's network policy controller
+   rejects, rather than drops, what the policies don't allow), then
+   `pod "imds-test" deleted`. `REACHED IMDS` means the policy isn't working:
+   stop the cluster and find out why.
+
+All five passed on 2026-12-06, on the first cluster.
 
 ## Teardown
 

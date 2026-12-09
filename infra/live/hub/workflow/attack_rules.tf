@@ -81,7 +81,7 @@ resource "aws_iam_role_policy" "attack_rules" {
 }
 
 resource "aws_lambda_function" "attack_rules" {
-  #checkov:skip=CKV_AWS_115:Reserved concurrency would come out of a new account's 10-execution limit; the workflow's own concurrency bounds it
+  #checkov:skip=CKV_AWS_115:The workflow's own concurrency bounds it, and the account's limit (1,000) leaves plenty unreserved
   #checkov:skip=CKV_AWS_116:No DLQ: it's invoked synchronously by Step Functions, which retries and records failures
   #checkov:skip=CKV_AWS_117:No VPC: it only calls DynamoDB, and a VPC would need endpoints or a NAT Gateway (never-use list)
   #checkov:skip=CKV_AWS_173:The environment holds only table names, no secrets

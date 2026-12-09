@@ -130,13 +130,20 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q9. Where does the hub's dead-letter alarm send?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @Sair117
 - **Context:** `hp-raw-events-dlq-depth` (`infra/live/hub/ingestion`) has no
   action: the hub has no `hp-ops` SNS topic yet (ADR-0006). Which stack creates
   the hub's topic? The alarm then gets its `alarm_actions`. Do the parser's
   Lambda error alarms go to the same topic?
-- **Answer:**
+- **Answer:** to the hub's `hp-ops`, made by a new stack,
+  `infra/live/hub/alerts` (#46). The first answer (on #44) said
+  `hub/platform`, but stacks apply in alphabetical order, and
+  `hub/ingestion` and `hub/k3s`, which report to the topic, sort before
+  `platform`. `alerts` sorts before every hub stack. The alarm emails when it
+  fires and when it clears. Yes, the parser's error alarms go to the same
+  topic, with the ARN built from the name like the others
+  (`arn:aws:sns:us-east-1:<hub>:hp-ops`). ADR-0006 and plan.md are updated.
 
 ## Q10. How do we run replay and synthetic data against AWS?
 
@@ -171,7 +178,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q12. Is the hub's Lambda concurrency limit 1,000?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @Sair117
 - **Context:** `aws lambda get-account-settings` in the hub (us-east-1) read
   1,000 on 2026-12-07. The repo says 10: a comment in
@@ -179,22 +186,27 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `hub/geo` and `hub/workflow`, and the Day 4 status row. Member 1 plans 5
   reserved executions for `hp-parser`, with at most 2 concurrent runs from the
   queue ([plan](plan.md#security-controls-owner-due-day)).
-- **Answer:**
+- **Answer:** yes, 1,000: AWS raised it from 10 on request. `hp-parser`
+  reserves its 5 (#45). The Day 4 row and the `CKV_AWS_115` skip reasons no
+  longer mention 10 (#46). Reserving for the workflow's Lambdas is possible
+  now, if @ArhamKhalid1 wants it.
 
 ## Q13. Which stack does the parser live in?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @Sair117, @mr-kraken2411
 - **Context:** Member 1 proposes `infra/live/hub/parser`. It applies before
   `tables` and `workflow`, so it can't read their outputs: it would use the
   fixed names (`hp-events`, `hp-sessions`, `hp-workflow`) and build the ARNs.
   [Conventions](conventions.md#terraform) lists a `hub/pipeline/` state key
   with no stack behind it. Replace that row with `hub/parser`?
-- **Answer:**
+- **Answer:** `infra/live/hub/parser`, with the ARNs built from the fixed
+  names (`hub/k3s` does the same for the tables). #45 replaced the
+  `hub/pipeline` row and was merged and applied on 2026-12-08.
 
 ## Q14. When do we replay the backlog and run the first synthetic test?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @Sair117, @mr-kraken2411
 - **Context:** both need hub admin credentials (Q10), after the parser is
   deployed. Objects with no message left (uploaded before #39, or expired
@@ -202,24 +214,36 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   the end-to-end test,
   should `--upload` include the `high_risk` and `unverified` cases? They add a
   blocklist entry and ask for an alert ([scripts](../scripts/README.md)).
-- **Answer:**
+- **Answer:** after the parser's timeout fix (Member 1, raised on #45), with
+  hub admin credentials (Q10): `replay.py --send` for Member 1's key list
+  (everything uploaded before #39 went live, plus anything whose message
+  expired), leaving out the Day-3 proof-test windows, whose sessions came
+  from the team's own laptops. The synthetic run includes `high_risk` and
+  `unverified`: they test the blocklist and the rule that an unverified
+  session never blocks.
 
 ## Q15. Will CI lint and test `scripts/`?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @Sair117
 - **Context:** raised in the review of #39. `.github/scripts/python-checks.sh`
   doesn't look at `scripts/`.
-- **Answer:**
+- **Answer:** yes: ruff and both scripts' `--self-test` in the `python`
+  check. @Sair117's next CI PR.
 
 ## Q16. Who stores the team allowlist?
 
-- **Status:** open
+- **Status:** decided
 - **Owner:** @Sair117
 - **Context:** `hp-decide` reads `/hp/allowlist/team-ips`; if it isn't stored,
   nobody is exempt. It has to be there before the first real block. The values
   stay private.
-- **Answer:**
+- **Answer:** @Sair117, but only when it's needed. A team IP reaches the
+  blocklist only if one of us connects to a sensor's port 22 from a laptop,
+  and home IPs change, so a stored list would go stale. Before any such
+  test, the tester sends their IP to @Sair117 privately, who stores it just
+  before the test. Synthetic runs (Q14) need no allowlist. To lift a block
+  on a team IP, delete `block_status` from its `hp-attackers` item.
 
 ## Q17. Is a failed command counted twice in coverage?
 

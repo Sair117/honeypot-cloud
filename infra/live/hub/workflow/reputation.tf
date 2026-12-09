@@ -69,7 +69,7 @@ locals {
 }
 
 resource "aws_lambda_function" "reputation" {
-  #checkov:skip=CKV_AWS_115:Reserved concurrency would come out of a new account's 10-execution limit; the workflow's own concurrency bounds it
+  #checkov:skip=CKV_AWS_115:The workflow's own concurrency bounds it, and the account's limit (1,000) leaves plenty unreserved
   #checkov:skip=CKV_AWS_116:No DLQ: the workflow invokes one synchronously and retries; the other runs daily and logs failures
   #checkov:skip=CKV_AWS_117:No VPC: it only calls AbuseIPDB, SSM and DynamoDB over HTTPS, and a VPC would need a NAT Gateway (never-use list)
   #checkov:skip=CKV_AWS_173:The environment holds only a table and a parameter name, no secrets

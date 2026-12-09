@@ -3,10 +3,10 @@
 # Session Manager. The sensors have no admin SSH port, and their role
 # (infra/modules/sensor, hp-sensor-<code>) has no SSM management permissions
 # (it only reads its own secrets, ADR-0004).
-# Also the hp-ops topic, where the budget kill switch reports (ADR-0006). The
-# kill switch itself is in infra/live/spoke-b/sensors, next to the instances
-# it stops; the trail follows once the hub's CloudTrail bucket exists; no
-# GuardDuty (the Free plan doesn't offer it). Applies before
+# Also the hp-ops topic, where the budget kill switch reports, and this
+# account's trail (trail.tf), both from ADR-0006. The kill switch itself is
+# in infra/live/spoke-b/sensors, next to the instances it stops. No GuardDuty
+# (the Free plan doesn't offer it). Applies before
 # infra/live/spoke-b/sensors (alphabetical order).
 
 module "ssm_default_host" {

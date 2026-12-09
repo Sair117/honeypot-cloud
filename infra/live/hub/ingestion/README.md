@@ -10,7 +10,7 @@ every stack under `infra/live/`.
 | Bucket notification | Each new object under `raw/` ending `.jsonl.gz` sends one message to the queue |
 | `hp-raw-events` SQS queue | Holds those messages for the parser ([`hub/parser`](../parser/README.md)) |
 | `hp-raw-events-dlq` SQS queue | Messages the parser failed on 5 times |
-| `hp-raw-events-dlq-depth` alarm | Fires when the dead-letter queue holds anything. **No action yet** (see below) |
+| `hp-raw-events-dlq-depth` alarm | Fires when the dead-letter queue holds anything, and tells the hub's `hp-ops` topic (see below) |
 
 **Who may write where.** One bucket-policy statement per sensor:
 
@@ -65,9 +65,10 @@ A bucket has **one** notification configuration, and
 - **If the parser is off** (disabled, or not applied yet), messages wait 4 days
   and expire. The objects stay in the bucket; replay them by key.
 
-**The alarm has no action** because the hub has no SNS topic for platform
-alerts yet (`hp-ops`, [ADR-0006](../../../../docs/adr/0006-account-guardrails-on-the-free-plan.md);
-[open question](../../../../docs/open-questions.md)).
+**The alarm emails `hp-ops`** (the hub's topic, in
+[`hub/alerts`](../alerts/README.md)) when it fires and again when the queue is
+empty. Only people subscribed to that topic get it. The ARN is built from the
+name, and `hub/alerts` sorts first, so it's applied first.
 
 **Outputs:** `raw_bucket_name` and `raw_bucket_arn`, read by the spoke sensor
 stacks and `hub/workflow`; `queue_name`, `queue_arn`, `queue_url`,
