@@ -1,0 +1,933 @@
+{
+  "uid": "hp-sessions",
+  "title": "Honeypot: sessions",
+  "description": "One day's sessions, and the detail of one session: summary, techniques and events.",
+  "tags": [
+    "honeypot",
+    "sessions"
+  ],
+  "editable": false,
+  "graphTooltip": 0,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "timezone": "utc",
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "day",
+        "label": "Day (UTC)",
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "hp-api"
+        },
+        "query": {
+          "refId": "day",
+          "queryType": "infinity",
+          "infinityQuery": {
+            "refId": "day",
+            "datasource": {
+              "type": "yesoreyeram-infinity-datasource",
+              "uid": "hp-api"
+            },
+            "type": "json",
+            "source": "url",
+            "parser": "backend",
+            "format": "table",
+            "url": "/stats",
+            "url_options": {
+              "method": "GET",
+              "data": "",
+              "params": [
+                {
+                  "key": "days",
+                  "value": "14"
+                }
+              ]
+            },
+            "root_selector": "by_day",
+            "columns": [
+              {
+                "selector": "day",
+                "text": "day",
+                "type": "string"
+              }
+            ],
+            "filters": []
+          }
+        },
+        "definition": "Days with sessions, last 14 (from /stats)",
+        "refresh": 1,
+        "sort": 2,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "type": "textbox",
+        "name": "session",
+        "label": "Session ID",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "honeypot"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "title": "Honeypot"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Analysed sessions on $day",
+      "description": "Sessions that passed the gate (a successful login or a command), newest first, from the day's newest 2,000 sessions. Click a session ID to see it below.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": [
+              {
+                "key": "day",
+                "value": "$day"
+              },
+              {
+                "key": "gated",
+                "value": "true"
+              },
+              {
+                "key": "limit",
+                "value": "200"
+              }
+            ]
+          },
+          "root_selector": "items",
+          "columns": [
+            {
+              "selector": "session_id",
+              "text": "Session",
+              "type": "string"
+            },
+            {
+              "selector": "sensor",
+              "text": "Sensor",
+              "type": "string"
+            },
+            {
+              "selector": "start_ts",
+              "text": "Start (UTC)",
+              "type": "timestamp"
+            },
+            {
+              "selector": "src_ip",
+              "text": "Source IP",
+              "type": "string"
+            },
+            {
+              "selector": "duration_s",
+              "text": "Seconds",
+              "type": "number"
+            },
+            {
+              "selector": "status",
+              "text": "Status",
+              "type": "string"
+            },
+            {
+              "selector": "geo.country",
+              "text": "Country",
+              "type": "string"
+            },
+            {
+              "selector": "login_success",
+              "text": "Login",
+              "type": "boolean"
+            },
+            {
+              "selector": "commands_count",
+              "text": "Commands",
+              "type": "number"
+            },
+            {
+              "selector": "downloads_count",
+              "text": "Downloads",
+              "type": "number"
+            },
+            {
+              "selector": "verified",
+              "text": "Verified",
+              "type": "boolean"
+            },
+            {
+              "selector": "analysis.session_score",
+              "text": "Score",
+              "type": "number"
+            }
+          ],
+          "filters": [],
+          "pagination_mode": "cursor",
+          "pagination_max_pages": 10,
+          "pagination_param_cursor_field_name": "cursor",
+          "pagination_param_cursor_field_type": "query",
+          "pagination_param_cursor_extraction_path": "next_cursor"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this session",
+                    "url": "/d/hp-sessions/honeypot-sessions?var-day=${day}&var-session=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start (UTC)"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Score"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 40
+                    },
+                    {
+                      "color": "red",
+                      "value": 70
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Session": 0,
+              "Sensor": 1,
+              "Start (UTC)": 2,
+              "Source IP": 3,
+              "Seconds": 4,
+              "Status": 5,
+              "Country": 6,
+              "Login": 7,
+              "Commands": 8,
+              "Downloads": 9,
+              "Verified": 10,
+              "Score": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "All sessions on $day",
+      "description": "Every session of the day, newest first, at most 200. Most are failed logins and never reach analysis.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": [
+              {
+                "key": "day",
+                "value": "$day"
+              },
+              {
+                "key": "limit",
+                "value": "200"
+              }
+            ]
+          },
+          "root_selector": "items",
+          "columns": [
+            {
+              "selector": "session_id",
+              "text": "Session",
+              "type": "string"
+            },
+            {
+              "selector": "sensor",
+              "text": "Sensor",
+              "type": "string"
+            },
+            {
+              "selector": "start_ts",
+              "text": "Start (UTC)",
+              "type": "timestamp"
+            },
+            {
+              "selector": "src_ip",
+              "text": "Source IP",
+              "type": "string"
+            },
+            {
+              "selector": "duration_s",
+              "text": "Seconds",
+              "type": "number"
+            },
+            {
+              "selector": "status",
+              "text": "Status",
+              "type": "string"
+            },
+            {
+              "selector": "geo.country",
+              "text": "Country",
+              "type": "string"
+            },
+            {
+              "selector": "login_success",
+              "text": "Login",
+              "type": "boolean"
+            },
+            {
+              "selector": "commands_count",
+              "text": "Commands",
+              "type": "number"
+            },
+            {
+              "selector": "downloads_count",
+              "text": "Downloads",
+              "type": "number"
+            },
+            {
+              "selector": "verified",
+              "text": "Verified",
+              "type": "boolean"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this session",
+                    "url": "/d/hp-sessions/honeypot-sessions?var-day=${day}&var-session=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start (UTC)"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Session": 0,
+              "Sensor": 1,
+              "Start (UTC)": 2,
+              "Source IP": 3,
+              "Seconds": 4,
+              "Status": 5,
+              "Country": 6,
+              "Login": 7,
+              "Commands": 8,
+              "Downloads": 9,
+              "Verified": 10
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "Session $session",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Summary",
+      "description": "Pick a session in a table above, or type its ID at the top. The SSH client string was sent by the attacker.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 8,
+        "h": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions/$session",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": []
+          },
+          "root_selector": "",
+          "columns": [
+            {
+              "selector": "session_id",
+              "text": "Session",
+              "type": "string"
+            },
+            {
+              "selector": "sensor",
+              "text": "Sensor",
+              "type": "string"
+            },
+            {
+              "selector": "src_ip",
+              "text": "Source IP",
+              "type": "string"
+            },
+            {
+              "selector": "geo.country",
+              "text": "Country",
+              "type": "string"
+            },
+            {
+              "selector": "geo.as_org",
+              "text": "Network",
+              "type": "string"
+            },
+            {
+              "selector": "start_ts",
+              "text": "Start",
+              "type": "string"
+            },
+            {
+              "selector": "end_ts",
+              "text": "End",
+              "type": "string"
+            },
+            {
+              "selector": "duration_s",
+              "text": "Seconds",
+              "type": "number"
+            },
+            {
+              "selector": "status",
+              "text": "Status",
+              "type": "string"
+            },
+            {
+              "selector": "client_version",
+              "text": "SSH client",
+              "type": "string"
+            },
+            {
+              "selector": "login_attempts",
+              "text": "Login attempts",
+              "type": "number"
+            },
+            {
+              "selector": "login_success",
+              "text": "Logged in",
+              "type": "boolean"
+            },
+            {
+              "selector": "commands_count",
+              "text": "Commands",
+              "type": "number"
+            },
+            {
+              "selector": "downloads_count",
+              "text": "Downloads",
+              "type": "number"
+            },
+            {
+              "selector": "verified",
+              "text": "Verified",
+              "type": "boolean"
+            },
+            {
+              "selector": "analysis.session_score",
+              "text": "Session score",
+              "type": "number"
+            },
+            {
+              "selector": "analysis.reputation_status",
+              "text": "Reputation",
+              "type": "string"
+            },
+            {
+              "selector": "events_count",
+              "text": "Events",
+              "type": "number"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": false,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Session": 0,
+              "Sensor": 1,
+              "Source IP": 2,
+              "Country": 3,
+              "Network": 4,
+              "Start": 5,
+              "End": 6,
+              "Seconds": 7,
+              "Status": 8,
+              "SSH client": 9,
+              "Login attempts": 10,
+              "Logged in": 11,
+              "Commands": 12,
+              "Downloads": 13,
+              "Verified": 14,
+              "Session score": 15,
+              "Reputation": 16,
+              "Events": 17
+            }
+          }
+        },
+        {
+          "id": "transpose",
+          "options": {}
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "ATT&CK techniques",
+      "description": "Each rule that matched, with the command that matched it. Commands are the attacker's text: shown as plain text, never run.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 16,
+        "h": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions/$session",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": []
+          },
+          "root_selector": "$exists(analysis.techniques) ? analysis.techniques : []",
+          "columns": [
+            {
+              "selector": "id",
+              "text": "Technique",
+              "type": "string"
+            },
+            {
+              "selector": "name",
+              "text": "Name",
+              "type": "string"
+            },
+            {
+              "selector": "tactic",
+              "text": "Tactic",
+              "type": "string"
+            },
+            {
+              "selector": "evidence",
+              "text": "Evidence (attacker's command)",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Technique"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tactic"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Technique": 0,
+              "Name": 1,
+              "Tactic": 2,
+              "Evidence (attacker's command)": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Events",
+      "description": "The session's Cowrie events, oldest first (at most 2,000). Details are the attacker's input: plain text only.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions/$session",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": []
+          },
+          "root_selector": "$map(events, function($e) { {\"ts\": $e.ts, \"eventid\": $e.eventid, \"details\": $join($each($e.data, function($v, $k) { $k & \": \" & $string($v) }), \"; \"), \"verified\": $e.verified} })",
+          "columns": [
+            {
+              "selector": "ts",
+              "text": "Time (UTC)",
+              "type": "string"
+            },
+            {
+              "selector": "eventid",
+              "text": "Event",
+              "type": "string"
+            },
+            {
+              "selector": "details",
+              "text": "Details (attacker-controlled)",
+              "type": "string"
+            },
+            {
+              "selector": "verified",
+              "text": "Verified",
+              "type": "boolean"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "minWidth": 70,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time (UTC)"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Event"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verified"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time (UTC)": 0,
+              "Event": 1,
+              "Details (attacker-controlled)": 2,
+              "Verified": 3
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
