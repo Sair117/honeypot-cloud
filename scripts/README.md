@@ -139,7 +139,7 @@ times; no object was opened):
 | Sensor | Left out (UTC) | Keys | Why |
 |---|---|---|---|
 | `use1` | 2026-12-01 08:54–10:52 | 11 | The tests ran 09:24–10:23 (Session Manager history), plus 30 minutes each side for the laptop's part |
-| `euw1` | all of 2026-12-01 | 32 | Test time unknown ([Q19](../docs/open-questions.md)) |
+| `euw1` | all of 2026-12-01 | 32 | Tested that day, time of day unknown ([Q19](../docs/open-questions.md)) |
 | `aps1` | all of 2026-12-01 | 25 | Test time unknown ([Q18](../docs/open-questions.md)) |
 
 That leaves 963 keys (`use1` 341, `euw1` 299, `aps1` 323), from 2026-11-30 to

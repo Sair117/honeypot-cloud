@@ -275,7 +275,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q19. When was `euw1` proof-tested?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @mr-kraken2411, @Sair117
 - **Context:** [plan.md](plan.md#status) (2026-12-01) says all 5 proof tests
   passed on `use1` and `euw1`, through Session Manager and from a laptop.
@@ -285,7 +285,9 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   the replay. **Needed:** when and how `euw1` was tested, or OK to leave out
   that day. If tests 1–4 weren't run on it, they need running before the
   report says they passed.
-- **Answer:**
+- **Answer:** Member 1, 2026-12-10: `euw1` was tested the same day as
+  `use1`, 2026-12-01. The time of day isn't recorded, so all of `euw1`'s
+  objects of that day stay out of the replay.
 
 ## Q20. Running the backlog replay
 
