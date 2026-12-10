@@ -74,9 +74,11 @@ The objects stay in S3 either way and can be replayed
 ([`scripts/`](../../scripts/README.md)). Logs hold keys, counts and error
 codes, never anything from inside a log.
 
-**A very large burst:** sessions are updated 8 at a time. An object with
-thousands of sessions could still need more than the 120 s timeout; it would
-then end in the dead-letter queue.
+**A very large burst:** sessions are updated 8 at a time, about 55–75 ms a
+session at 256 MB (measured December 2026), so an object near Fluent Bit's 5M
+limit, with about 2,000 sessions, needed about two minutes. The parser has
+512 MB and a 180 s timeout. An object that needs longer would end in the
+dead-letter queue.
 
 ## Not here yet
 

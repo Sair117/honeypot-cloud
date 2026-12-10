@@ -222,8 +222,8 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `unverified`: they test the blocklist and the rule that an unverified
   session never blocks.
 
-  **2026-12-10:** the timeout fix is made (parser 120 s, queue visibility
-  720 s). The replay can follow once it's applied.
+  **2026-12-10:** the timeout fix is made (parser 180 s and 512 MB, queue
+  visibility 1080 s). The replay can follow once it's applied.
 
 ## Q15. Will CI lint and test `scripts/`?
 

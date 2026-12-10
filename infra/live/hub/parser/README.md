@@ -6,7 +6,7 @@ Owner: Member 1 (@mr-kraken2411). Applied by CI, like every stack under
 
 | Setting | Value |
 |---|---|
-| Runtime | `python3.13`, `arm64`, 256 MB, 120 s timeout, layer `hp-geo` |
+| Runtime | `python3.13`, `arm64`, 512 MB, 180 s timeout, layer `hp-geo` |
 | Trigger | `hp-raw-events`, batches of 5, `ReportBatchItemFailures` |
 | Concurrency | At most 2 runs from the queue; 5 reserved |
 | Reads | The queue; the raw bucket's `raw/*`; the GeoIP bucket's `geoip/*` |

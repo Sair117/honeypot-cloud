@@ -135,10 +135,12 @@ resource "aws_lambda_function" "parser" {
   filename         = data.archive_file.parser.output_path
   source_code_hash = data.archive_file.parser.output_base64sha256
   layers           = [local.geo.geo_layer_arn]
-  # The queue's 720 s visibility timeout is 6 x this (hub/ingestion/queue.tf):
+  # The queue's 1080 s visibility timeout is 6 x this (hub/ingestion/queue.tf):
   # raise that first.
-  timeout     = 120
-  memory_size = 256
+  timeout = 180
+  # Memory also sets the CPU share. At 256 MB and 60 s, an object near Fluent
+  # Bit's 5M upload limit (about 2,000 sessions) couldn't finish.
+  memory_size = 512
 
   # Its own share of the account's concurrency: always available to it, and a
   # ceiling on what it can take from the other functions.
