@@ -59,7 +59,12 @@ class Hub:
                 for n in ("session_id", "open_shard", "last_event_ts")
             ],
             GlobalSecondaryIndexes=[
-                _index("open", "open_shard", "last_event_ts", ["sensor", "src_ip"])
+                _index(
+                    "open",
+                    "open_shard",
+                    "last_event_ts",
+                    ["sensor", "src_ip", "login_success", "commands_count"],
+                )
             ],
         )
         self.sfn = boto3.client("stepfunctions")

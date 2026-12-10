@@ -1,5 +1,7 @@
 """The session summary, the gate and the workflow start (sections 4 and 5).
 
+Shared by the parser and the sweeper.
+
 The summary is recomputed from every stored event of the session each time,
 never counted up, so an upload that arrives twice or out of order gives the
 same result. Only the parser's fields are written: `analysis` belongs to the
@@ -54,12 +56,16 @@ def refresh(session_id: str, lookup) -> bool:
         if not events:
             return False
         summary = summarize(events)
-        try:
-            save(session_id, summary, lookup(summary["src_ip"]))
-        except ClientError as error:
-            if error_code(error) != "ConditionalCheckFailedException":
-                raise
-            continue  # another run saw more events: read them and try again
+        geo = lookup(summary["src_ip"])
+        if not try_save(session_id, summary, geo):
+            if summary["status"] != "open":
+                continue  # another run saw more events: read them and try again
+            # Refused: either that, or the sweeper ended this session. A late
+            # file doesn't reopen it, so write it as swept, which only works
+            # if it was.
+            summary = {**summary, "status": "swept", "gated": passes_gate(summary)}
+            if not try_save(session_id, summary, geo):
+                continue
         if summary["gated"]:
             start_workflow(session_id, summary)
         return summary["gated"]
@@ -128,14 +134,32 @@ def summarize(events: list[dict]) -> dict:
             duration = data.get("duration_ms")
             if isinstance(duration, int | Decimal) and duration >= 0:
                 summary["duration_s"] = Decimal(duration) / 1000
-    summary["gated"] = summary["status"] != "open" and (
-        summary["login_success"] or summary["commands_count"] >= 1
-    )
+    summary["gated"] = summary["status"] != "open" and passes_gate(summary)
     return summary
 
 
+def passes_gate(session: dict) -> bool:
+    """A successful login or at least one command, once the session is over."""
+    return bool(session["login_success"] or session["commands_count"] >= 1)
+
+
+def try_save(session_id: str, summary: dict, geo: dict) -> bool:
+    """save(), or False if its condition refused the write."""
+    try:
+        save(session_id, summary, geo)
+    except ClientError as error:
+        if error_code(error) != "ConditionalCheckFailedException":
+            raise
+        return False
+    return True
+
+
 def save(session_id: str, summary: dict, geo: dict) -> None:
-    """Write the summary, unless a run that saw more events got there first."""
+    """Write the summary, unless a run that saw more events got there first.
+
+    An open summary never replaces a swept session, and a swept one is only
+    written over a swept session. A closed one replaces either.
+    """
     fields = {**summary, "sensor": session_id.split("-")[0]}
     fields["schema_version"] = SCHEMA_VERSION
     if fields["status"] == "open":
@@ -159,6 +183,15 @@ def save(session_id: str, summary: dict, geo: dict) -> None:
             removes.append(f"#r_{name}")
     names["#count"] = "events_count"
     values[":count"] = summary["events_count"]
+    condition = "(attribute_not_exists(#count) OR #count <= :count)"
+    if fields["status"] != "closed":
+        names["#status"] = "status"
+        values[":swept"] = "swept"
+        condition += (
+            " AND #status = :swept"
+            if fields["status"] == "swept"
+            else " AND (attribute_not_exists(#status) OR #status <> :swept)"
+        )
     expression = "SET " + ", ".join(sets)
     if removes:
         expression += " REMOVE " + ", ".join(removes)
@@ -166,7 +199,7 @@ def save(session_id: str, summary: dict, geo: dict) -> None:
         TableName=SESSIONS_TABLE,
         Key={"session_id": session_id},
         UpdateExpression=expression,
-        ConditionExpression="attribute_not_exists(#count) OR #count <= :count",
+        ConditionExpression=condition,
         ExpressionAttributeNames=names,
         ExpressionAttributeValues=values,
     )
@@ -183,7 +216,8 @@ def start_workflow(session_id: str, summary: dict) -> None:
                     "session_id": session_id,
                     "sensor": session_id.split("-")[0],
                     "src_ip": summary["src_ip"],
-                    "closed_at": summary["end_ts"],
+                    # A swept session never closed: its last event stands in.
+                    "closed_at": summary.get("end_ts", summary["last_event_ts"]),
                     "schema_version": SCHEMA_VERSION,
                 }
             ),

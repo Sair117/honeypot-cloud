@@ -254,3 +254,26 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `rules.analyse` counts both. If real Cowrie does the same, `total_commands`
   counts that command twice and lowers the coverage %.
 - **Answer:**
+
+## Q21. What does `closed_at` hold for a swept session?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** a swept session never got a closed event, but the workflow's
+  start input has `closed_at` ([data contract](data-contract.md) section 4).
+  The sweeper sends the session's `last_event_ts`, and leaves `end_ts` and
+  `duration_s` out of the session. No workflow step reads `closed_at` today,
+  and without `end_ts` the scorer takes the start time for `last_seen`. The
+  PR that adds the sweeper writes this into sections 4 and 5. OK?
+- **Answer:**
+
+## Q22. Who builds the parser's and the sweeper's error alarms?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** [plan.md](plan.md#security-controls-owner-due-day) lists alarms
+  for Lambda errors under Member 3 (Detection), and Q9 sends the parser's to
+  `hp-ops`. None exist yet for `hp-parser` or `hp-sweeper`, and the sweeper's
+  PR doesn't add one. Are they part of your alarms, or should Member 1 add
+  them in `infra/live/hub/parser`?
+- **Answer:**
