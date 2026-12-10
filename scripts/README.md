@@ -118,6 +118,64 @@ python -I scripts/replay.py --keys-file scripts/out/keys.txt --send
   Functions ignores a second execution with the same session ID. To see a new
   analysis run, make new synthetic sessions (new `--seed`).
 
+## Replaying the backlog (Q14)
+
+Objects uploaded before the queue notification existed never got a message.
+Their keys are listed in `scripts/out/backlog-keys.txt`, which stays out of
+git: Member 1 sends it to @Sair117 privately.
+
+**How the list was made** (2026-12-10, read-only, from key names and upload
+times; no object was opened):
+
+- **Cut-off:** 2026-12-06 19:51:29 UTC, when the notification was set
+  (CloudTrail event `PutBucketNotification`).
+- **In:** every raw log key uploaded before the cut-off plus 10 minutes. The
+  overlap covers clock edges, and replaying an object twice is harmless. Times
+  come from `s3api list-objects-v2`, which gives UTC (`aws s3 ls` prints local
+  time).
+- **Out,** by the key's own time, because the proof tests' sessions came from
+  our laptops:
+
+| Sensor | Left out (UTC) | Keys | Why |
+|---|---|---|---|
+| `use1` | 2026-12-01 08:54–10:52 | 11 | The tests ran 09:24–10:23 (Session Manager history), plus 30 minutes each side for the laptop's part |
+| `euw1` | all of 2026-12-01 | 32 | Test time unknown ([Q19](../docs/open-questions.md)) |
+| `aps1` | all of 2026-12-01 | 25 | Test time unknown ([Q18](../docs/open-questions.md)) |
+
+That leaves 963 keys (`use1` 341, `euw1` 299, `aps1` 323), from 2026-11-30 to
+2026-12-06.
+
+**To run it** (Account A, hub admin credentials), **after the parser timeout
+fix is applied**, with the file in `scripts/out/`:
+
+```powershell
+$env:HP_RAW_BUCKET = aws s3api list-buckets --query "Buckets[?starts_with(Name, 'hp-raw-logs-')].Name" --output text
+
+# Dry run first: it should say "Total: 963 objects"
+python -I scripts/replay.py --keys-file scripts/out/backlog-keys.txt
+
+python -I scripts/replay.py --keys-file scripts/out/backlog-keys.txt --send
+```
+
+Sending them all at once is fine: the trigger runs at most 2 parsers at a
+time, and the rest wait in the queue.
+
+**Also redrive the dead-letter queue.** It holds one `aps1` object, uploaded
+2026-12-10 00:00 UTC, that timed out at the old 60 s and isn't in the list:
+SQS console → `hp-raw-events-dlq` → **Start DLQ redrive** → to the source
+queue.
+
+**Afterwards,** both queues should reach 0, and `hp-parser` should show no new
+errors (Lambda console → Monitor). Read the counts like this, never by polling
+(a poll counts as a receive):
+
+```powershell
+foreach ($name in 'hp-raw-events', 'hp-raw-events-dlq') {
+  $url = aws sqs get-queue-url --queue-name $name --query QueueUrl --output text
+  aws sqs get-queue-attributes --queue-url $url --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible --query Attributes
+}
+```
+
 ## Before you upload synthetic data
 
 Synthetic objects go into the real `raw/<sensor>/` prefixes and mix with real

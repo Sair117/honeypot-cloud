@@ -222,6 +222,12 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `unverified`: they test the blocklist and the rule that an unverified
   session never blocks.
 
+  **2026-12-10, list ready:** 963 keys (`use1` 341, `euw1` 299, `aps1` 323),
+  up to 10 minutes after the queue notification went live (2026-12-06
+  19:51:29 UTC), without 68 keys in the proof-test windows
+  ([how it was made](../scripts/README.md#replaying-the-backlog-q14)).
+  Waiting for @Sair117's run (Q20).
+
 ## Q15. Will CI lint and test `scripts/`?
 
 - **Status:** answered
@@ -253,4 +259,44 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   both `cowrie.command.input` and `cowrie.command.failed`, and
   `rules.analyse` counts both. If real Cowrie does the same, `total_commands`
   counts that command twice and lowers the coverage %.
+- **Answer:**
+
+## Q18. When were the proof tests on `aps1`?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** the backlog replay (Q14) leaves out the sessions that came from
+  our own laptops. `aps1`'s first upload was 2026-12-01 11:20 UTC, and only
+  account C's owner has Session Manager there, so Member 1 can't find the test
+  time. Until this is answered, all 25 `aps1` objects of 2026-12-01 stay out
+  of the list. **Needed:** the UTC window of the tests, or OK to leave out all
+  of 2026-12-01. If they ran on another day, say so before the replay runs.
+- **Answer:**
+
+## Q19. When was `euw1` proof-tested?
+
+- **Status:** open
+- **Owner:** @mr-kraken2411, @Sair117
+- **Context:** [plan.md](plan.md#status) (2026-12-01) says all 5 proof tests
+  passed on `use1` and `euw1`, through Session Manager and from a laptop.
+  Account B's CloudTrail event history shows `use1`'s sessions (2026-12-01
+  09:24–10:23 UTC), but no Session Manager session in eu-west-1 at all. So
+  `euw1`'s test time is unknown, and its 32 objects of 2026-12-01 stay out of
+  the replay. **Needed:** when and how `euw1` was tested, or OK to leave out
+  that day. If tests 1–4 weren't run on it, they need running before the
+  report says they passed.
+- **Answer:**
+
+## Q20. Running the backlog replay
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** after the parser timeout fix is applied, with hub admin
+  credentials (Q10, Q14),
+  [these steps](../scripts/README.md#replaying-the-backlog-q14): send Member
+  1's key list (the file is sent privately), redrive the dead-letter queue
+  (one `aps1` object uploaded 2026-12-10 00:00 UTC timed out 5 times at the
+  old 60 s), then report the queue, dead-letter queue and `hp-parser` error
+  counts. Do you also want to run the first synthetic upload (with
+  `high_risk` and `unverified`, Q14) at the same time?
 - **Answer:**
