@@ -49,13 +49,15 @@ A bucket has **one** notification configuration, and
 |---|---|---|
 | Encryption | SSE-SQS (no KMS key) | SSE-SQS |
 | Retention | 4 days | 14 days (a moved message keeps its original send time) |
-| Visibility timeout | 360 s | default |
+| Visibility timeout | 720 s | default |
 | Redrive | to the DLQ after 5 receives | only `hp-raw-events` may use it |
 | Who may send | S3, for this bucket in the hub account; HTTPS only | moved by SQS; HTTPS only |
 
 - **Visibility timeout:** AWS advises at least 6 times the function's timeout
-  (plus any batching window). 360 s allows a parser timeout of up to 60 s.
-  Raise it first if the parser needs more.
+  (plus any batching window). 720 s allows a parser timeout of up to 120 s.
+  Raise it first if the parser needs more. A message that fails waits this long
+  before its next try, so it takes about an hour (5 tries) to reach the
+  dead-letter queue.
 - **Who else can send:** a principal in the hub whose own IAM policy allows
   `sqs:SendMessage` (the deploy role; a replay run by an admin,
   [`scripts/`](../../../../scripts/README.md)).

@@ -135,9 +135,9 @@ resource "aws_lambda_function" "parser" {
   filename         = data.archive_file.parser.output_path
   source_code_hash = data.archive_file.parser.output_base64sha256
   layers           = [local.geo.geo_layer_arn]
-  # The queue's 360 s visibility timeout is 6 x this (hub/ingestion/queue.tf):
+  # The queue's 720 s visibility timeout is 6 x this (hub/ingestion/queue.tf):
   # raise that first.
-  timeout     = 60
+  timeout     = 120
   memory_size = 256
 
   # Its own share of the account's concurrency: always available to it, and a

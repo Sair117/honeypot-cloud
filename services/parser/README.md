@@ -75,7 +75,7 @@ The objects stay in S3 either way and can be replayed
 codes, never anything from inside a log.
 
 **A very large burst:** sessions are updated 8 at a time. An object with
-thousands of sessions could still need more than the 60 s timeout; it would
+thousands of sessions could still need more than the 120 s timeout; it would
 then end in the dead-letter queue.
 
 ## Not here yet
