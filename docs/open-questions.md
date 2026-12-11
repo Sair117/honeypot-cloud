@@ -222,11 +222,18 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `unverified`: they test the blocklist and the rule that an unverified
   session never blocks.
 
+  **2026-12-10:** the timeout fix is made (parser 180 s and 512 MB, queue
+  visibility 1080 s). The replay can follow once it's applied.
+
   **2026-12-10, list ready:** 963 keys (`use1` 341, `euw1` 299, `aps1` 323),
   up to 10 minutes after the queue notification went live (2026-12-06
   19:51:29 UTC), without 68 keys in the proof-test windows
   ([how it was made](../scripts/README.md#replaying-the-backlog-q14)).
   Waiting for @Sair117's run (Q20).
+
+  **2026-12-11:** the same PR also sets the trigger to one message per run
+  (`batch_size = 1`). Redrive the dead-letter queue, then replay, only after
+  it's applied.
 
 ## Q15. Will CI lint and test `scripts/`?
 
@@ -297,8 +304,22 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   credentials (Q10, Q14),
   [these steps](../scripts/README.md#replaying-the-backlog-q14): send Member
   1's key list (the file is sent privately), redrive the dead-letter queue
-  (one `aps1` object uploaded 2026-12-10 00:00 UTC timed out 5 times at the
-  old 60 s), then report the queue, dead-letter queue and `hp-parser` error
+  (17 messages on 2026-12-11, most likely the midnight re-sends that #48
+  stops), then report the queue, dead-letter queue and `hp-parser` error
   counts. Do you also want to run the first synthetic upload (with
   `high_risk` and `unverified`, Q14) at the same time?
+- **Answer:**
+
+## Q23. Do we accept losing lines if Fluent Bit is down at midnight?
+
+- **Status:** open
+- **Owner:** @mr-kraken2411, @Sair117
+- **Context:** since the midnight re-send fix
+  ([sensor](../sensor/README.md#how-a-log-line-travels)), if Fluent Bit is down
+  when Cowrie renames its log, the lines written since it stopped aren't
+  shipped (in the test, all 50 of them). It takes an outage that spans the
+  first write after midnight UTC; systemd restarts Fluent Bit after 10 s. The
+  lines stay on the sensor's disk for 3 days. Options: accept it, and copy
+  them up by hand if it ever happens; or follow up (stop Cowrie renaming the
+  file, or have the host ship the dated copy).
 - **Answer:**
