@@ -324,14 +324,17 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q22. Who builds the parser's and the sweeper's error alarms?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @Sair117
 - **Context:** [plan.md](plan.md#security-controls-owner-due-day) lists alarms
   for Lambda errors under Member 3 (Detection), and Q9 sends the parser's to
   `hp-ops`. None exist yet for `hp-parser` or `hp-sweeper`, and the sweeper's
   PR doesn't add one. Are they part of your alarms, or should Member 1 add
   them in `infra/live/hub/parser`?
-- **Answer:**
+- **Answer:** @Sair117, 2026-12-11: Member 3 builds them, with the other
+  health alarms, in `infra/live/hub/monitoring` (PR #52): `hp-parser-errors`
+  and `hp-sweeper-errors`, like every hub Lambda's, email the hub's `hp-ops`
+  on firing and on clearing. Nothing to add in `infra/live/hub/parser`.
 
 ## Q23. Do we accept losing lines if Fluent Bit is down at midnight?
 

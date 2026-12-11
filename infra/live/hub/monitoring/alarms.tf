@@ -20,6 +20,7 @@ locals {
     "hp-decide"               = "A step of hp-workflow failed. Unless a retry then worked, the run failed too and hp-workflow-failed fires."
     "hp-reputation-blacklist" = "The daily AbuseIPDB blacklist download failed. hp-reputation still checks IPs one at a time."
     "hp-geoip-update"         = "The weekly GeoLite2 update failed. Lookups keep using last week's database."
+    "hp-sweeper"              = "A sweeper run failed on at least one session (it tries the rest first). Those stay in the open index, and the next run, 10 minutes later, tries again."
   }
 
   workflow_arn = "arn:aws:states:us-east-1:${var.hub_account_id}:stateMachine:hp-workflow"
