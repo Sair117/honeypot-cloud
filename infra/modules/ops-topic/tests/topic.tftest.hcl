@@ -39,3 +39,25 @@ run "alarms_and_budgets_may_publish" {
     error_message = "CloudWatch may publish only for this account's alarms in this region."
   }
 }
+
+run "another_region" {
+  command = plan
+
+  variables {
+    region = "eu-west-1"
+  }
+
+  assert {
+    condition     = aws_sns_topic.this.region == "eu-west-1" && aws_sns_topic_policy.this.region == "eu-west-1"
+    error_message = "With a region set, the topic and its policy are made there, not in the provider's region."
+  }
+
+  assert {
+    condition = contains(flatten([
+      for s in data.aws_iam_policy_document.this.statement : [
+        for c in s.condition : tolist(c.values) if c.variable == "aws:SourceArn"
+      ] if s.sid == "CloudWatchAlarmsPublish"
+    ]), "arn:aws:cloudwatch:eu-west-1:222222222222:alarm:*")
+    error_message = "CloudWatch may publish for the alarms in the topic's region, not the provider's."
+  }
+}

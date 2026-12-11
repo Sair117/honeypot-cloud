@@ -3,12 +3,17 @@
 The SNS topic `hp-ops` for one account: where platform alerts go, starting
 with the budget kill switch
 ([ADR-0006](../../../docs/adr/0006-account-guardrails-on-the-free-plan.md)).
-Owner: Member 3 (@Sair117). No inputs.
+Owner: Member 3 (@Sair117).
+
+**Input:** `region` (optional): where to make the topic. Default: the
+provider's region. A CloudWatch alarm can only notify a topic in its own
+region, so every region with alarms gets its own `hp-ops`.
 
 | Account | Stack | Region |
 |---|---|---|
 | A (hub) | `infra/live/hub/alerts` | us-east-1 |
 | B | `infra/live/spoke-b/platform` | us-east-1 |
+| B | `infra/live/spoke-b/platform` | eu-west-1 (for the `euw1` sensor's alarms) |
 | C | `infra/live/spoke-c/platform` | ap-south-1 |
 
 **Who may publish:** AWS Budgets, for this account's budgets only, and
@@ -34,7 +39,8 @@ state. In the account that has the topic:
 3. Open the email from AWS and choose **Confirm subscription**. Until you
    do, nothing is delivered.
 
-Whoever owns the account should subscribe. Member 3 can be added too.
+Whoever owns the account should subscribe, **once per topic**: account B has
+two. Member 3 can be added too.
 
 ## Checks
 
