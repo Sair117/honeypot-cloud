@@ -8,8 +8,8 @@
 
 | Setting | Value |
 |---|---|
-| Runtime | `python3.13`, `arm64`, 256 MB, 60 s timeout, layer `hp-geo` |
-| Trigger | `hp-raw-events`, batches of 5, `ReportBatchItemFailures` |
+| Runtime | `python3.13`, `arm64`, 512 MB, 180 s timeout, layer `hp-geo` |
+| Trigger | `hp-raw-events`, one message per run (`batch_size = 1`), `ReportBatchItemFailures` |
 | Concurrency | At most 2 runs from the queue; 5 reserved |
 | Reads | The queue; the raw bucket's `raw/*`; the GeoIP bucket's `geoip/*` |
 | Writes | `hp-events` (`BatchWriteItem`, plus `Query`), `hp-sessions` (`UpdateItem` only) |

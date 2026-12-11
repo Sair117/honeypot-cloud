@@ -28,10 +28,19 @@ pipeline:
   inputs:
     - name: tail
       tag: cowrie
-      # cowrie.json plus its rotated copies (Cowrie renames it to
-      # cowrie.json.YYYY-MM-DD at midnight UTC). Files are tracked by inode,
-      # so a rotated file is never read twice.
+      # Cowrie renames cowrie.json to cowrie.json.YYYY-MM-DD on its first write
+      # after midnight UTC. Tail keeps reading the renamed file for rotate_wait,
+      # so it gets the last lines. The dated copies are excluded: when tail lets
+      # go of a rotated file it deletes the saved offset, so a path that still
+      # matched it read it again from line 1, which re-sent the whole day every
+      # night until 2026-12-11. A longer rotate_wait doesn't help: stopping
+      # Fluent Bit deletes that offset too.
+      # Known gap: if Fluent Bit is down when the rename happens, the lines
+      # written since it stopped aren't shipped (they stay on the sensor's disk
+      # for 3 days).
+      # Other names, like proof test 3's cowrie.json.proof3, are still read.
       path: /var/log/cowrie/cowrie.json*
+      exclude_path: /var/log/cowrie/cowrie.json.????-??-??
       # Offsets DB: after a restart, carry on where we stopped.
       db: /fluent-bit/state/tail.db
       db.locking: true
