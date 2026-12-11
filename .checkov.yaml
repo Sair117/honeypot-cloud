@@ -19,7 +19,8 @@ skip-check:
   # HEALTHCHECK in the sensor images. Nothing would act on it: each container
   # runs as a systemd service with Restart=always
   # (infra/modules/sensor/boot.sh.tftpl), and the heartbeat alarm watches that
-  # logs keep arriving (plan.md). A skip comment would have to go inside the
+  # each sensor's heartbeat object keeps being updated (plan.md). A skip
+  # comment would have to go inside the
   # Dockerfile, and any change there makes a new image tag and redeploys the
   # sensors.
   - CKV_DOCKER_2

@@ -59,6 +59,17 @@ pipeline:
       skip_long_lines: on
       storage.type: filesystem
 
+    # Heartbeat: one tiny record a minute, attacks or not, so the hub can tell
+    # a stopped Fluent Bit from a quiet night (plan.md, Done means 7). A sensor
+    # can go over 15 minutes without an attack many times a day, so "no logs
+    # for 15 minutes" would fire all the time. Sent by the second s3 output.
+    - name: dummy
+      tag: heartbeat
+      interval_sec: 60
+      # Don't add flush_on_startup (a beat at start-up): in 5.2.1 it made
+      # Fluent Bit crash (SIGSEGV in in_dummy) at the second beat.
+      dummy: '{"heartbeat": "${HP_SENSOR}"}'
+
   outputs:
     - name: s3
       match: cowrie
@@ -91,3 +102,31 @@ pipeline:
       # log_key is deliberately NOT set: it would send bare lines and break
       # the wrapper.
       json_date_key: false
+
+    # The heartbeat. Every upload overwrites the same key, so the hub's alarm
+    # fires if raw/<sensor>/heartbeat isn't updated for 15 minutes. The bucket
+    # keeps the overwritten versions for 7 days.
+    - name: s3
+      match: heartbeat
+      bucket: ${HP_RAW_BUCKET}
+      region: us-east-1
+      # No $UUID, and static_file_path on, so the plugin adds no random suffix:
+      # the key is exactly raw/<sensor>/heartbeat. It doesn't end in
+      # .jsonl.gz, so the bucket's notification to the queue and the parser
+      # ignore it. The sensor's role may already write under raw/<sensor>/.
+      s3_key_format: /raw/${HP_SENSOR}/heartbeat
+      static_file_path: on
+      use_put_object: on
+      # With use_put_object the plugin refuses the default of 100M (the most
+      # it allows is 50M, the least 1MB).
+      total_file_size: 1M
+      upload_timeout: 1m
+      # Its own buffer folder. The plugin names it store_dir plus the bucket
+      # name, so with the same bucket as the log output above they would
+      # share one, and the heartbeat could be mixed into the log buffer.
+      store_dir: /fluent-bit/state/s3-heartbeat
+      store_dir_limit_size: 1M
+      # A beat that can't be sent is replaced by the next one: 3 tries, then
+      # drop it, and keep little of what failed.
+      retry_limit: 3
+      quarantine_dir_limit_size: 1M

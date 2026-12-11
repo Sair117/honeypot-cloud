@@ -81,6 +81,13 @@ raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz
   event's own `timestamp`.
 - `<uuid>` is 8 random letters and digits (Fluent Bit's `$UUID`), not a
   standard UUID. Treat it as an opaque string.
+- **Besides log objects,** each sensor overwrites one more key, about every
+  minute: `raw/<sensor>/heartbeat`, with a record like
+  `{"date": "<UTC time>", "heartbeat": "<sensor>"}`. It isn't a log: the key has
+  no `.jsonl.gz`, so there's no queue message and the parser never sees it. The
+  hub's alarm fires if its modified time is more than 15 minutes old. Anything
+  that lists `raw/` must skip it: Day 9's Glue table reads only
+  `raw/<sensor>/<day>/` (what partition projection already does).
 
 **Content:** gzip-compressed JSON Lines. Fluent Bit does **not** parse
 Cowrie's output on the sensor; it wraps each line as a string:

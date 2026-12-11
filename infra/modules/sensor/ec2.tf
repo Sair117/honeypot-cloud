@@ -38,7 +38,7 @@ locals {
 }
 
 resource "aws_instance" "this" {
-  #checkov:skip=CKV_AWS_126:Detailed monitoring costs extra; the heartbeat alarm watches the logs instead (plan.md)
+  #checkov:skip=CKV_AWS_126:Detailed monitoring costs extra; the heartbeat alarm watches each sensor's heartbeat object instead (plan.md)
   #checkov:skip=CKV_AWS_135:t3 instances are EBS-optimized by default
   ami                  = data.aws_ami.al2023.id
   instance_type        = "t3.micro" # free-tier eligible (plan.md, cost guardrails)
