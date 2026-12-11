@@ -10,9 +10,22 @@
 # Every entry is reviewed in its PR.
 
 # cowrie: pymongo is only used by the MongoDB output plugin, which we don't
-# enable (we use output_jsonlog). Added by @mr-kraken2411 in #13.
-CVE-2026-106435 exp:2026-12-14
+# enable (we use output_jsonlog). Added by @mr-kraken2411 in #13; expiry moved
+# from 2026-12-14 in #48.
+CVE-2026-106435 exp:2026-12-20
 
 # fluent-bit: zstd isn't used by our configs (Fluent Bit uploads
-# with gzip). Added by @mr-kraken2411 in #13.
-CVE-2026-124851 exp:2026-12-14
+# with gzip). Added by @mr-kraken2411 in #13; expiry moved from 2026-12-14 in
+# #48 (no newer base image yet).
+CVE-2026-124851 exp:2026-12-20
+
+# cowrie, fluent-bit: the glibc flaw (OUTPUT_CHARSET) needs a setuid or setgid
+# program to attack. Neither image has one, and both run as non-root with
+# no-new-privileges and no capabilities. Added by @mr-kraken2411 in #48.
+CVE-2026-136270 exp:2026-12-20
+
+# cowrie, fluent-bit: both OpenSSL flaws are in its QUIC server code. Neither
+# container runs a QUIC server: Cowrie serves SSH, and Fluent Bit only calls
+# S3 over HTTPS. Added by @mr-kraken2411 in #48.
+CVE-2026-107494 exp:2026-12-20
+CVE-2026-124709 exp:2026-12-20
