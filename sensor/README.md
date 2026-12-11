@@ -21,7 +21,7 @@ starts them on EC2; test changes here on your laptop first, then run the
 | `cowrie/userdb.txt.example` | The login-rules format, with fake pairs. The real `userdb.txt` is a secret (gitignored) |
 | `persona/persona.env.example` | The persona env var **names**, with obvious placeholder values. The real `persona.env` is a secret (gitignored) |
 | `fluent-bit/Dockerfile` | `fluent/fluent-bit:5.2.1`, pinned by digest, plus our configs. Runs as uid 65534, not root |
-| `fluent-bit/fluent-bit.yaml` | Production: tail `cowrie.json*` → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz`, gzip, about every minute. Bucket and sensor code come from env vars |
+| `fluent-bit/fluent-bit.yaml` | Production: tail `cowrie.json*`, except its dated copies → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz`, gzip, about every minute. Bucket and sensor code come from env vars |
 | `fluent-bit/fluent-bit.local.yaml` | Laptop: the same tail input, printed to stdout. No AWS |
 | `compose.yaml` | **Local test only.** Same hardening flags as production, port bound to `127.0.0.1`, Fluent Bit with no network |
 
@@ -32,8 +32,19 @@ Cowrie writes one JSON event per line to `cowrie.json`. Fluent Bit tails it
 ([data contract](../docs/data-contract.md) section 3), so the sensor never
 parses attacker-controlled JSON. Lines over 64 KB are skipped, not fatal.
 An offsets DB and a filesystem buffer on the `fluent-bit-state` volume mean
-a restart neither loses nor re-sends lines. Fluent Bit mounts Cowrie's log
-volume **read-only**.
+a restart neither loses nor re-sends lines (one exception, below). Fluent Bit
+mounts Cowrie's log volume **read-only**.
+
+**At midnight UTC** Cowrie renames `cowrie.json` to `cowrie.json.YYYY-MM-DD`
+(on its first write of the new day) and opens a new one. Fluent Bit finishes
+the renamed file, then leaves it alone: `exclude_path` hides the dated copies.
+Without that it read each one again from the first line, so every sensor
+re-sent its whole previous day every night until 2026-12-11.
+
+**The exception:** if Fluent Bit is down when the rename happens, the lines
+written since it stopped aren't shipped. systemd restarts it after 10 s, so
+this takes an outage that spans the rename. The lines stay on the sensor's
+disk for 3 days.
 
 On Day 3, Fluent Bit runs with **host networking** and uses the instance
 role through IMDS. IMDS hop limit 1 blocks containers on the Docker bridge,
@@ -90,7 +101,8 @@ The sensor module runs the same images with the same hardening as
 | `hp-fluent-bit` | `--network host`, the same hardening, `--memory 128m --pids-limit 64`, `HP_RAW_BUCKET` and `HP_SENSOR` set, `hp-cowrie-log` mounted **read-only**, state on `hp-fluent-bit-state` |
 
 The Docker socket is never mounted. Rotated `cowrie.json.YYYY-MM-DD` files
-are deleted by a daily timer once they're 3 days old (shipped long before).
+are deleted by a daily timer once they're 3 days old. They were shipped while
+they were still `cowrie.json`.
 
 ## Test locally (PowerShell, from `sensor/`)
 
@@ -151,6 +163,25 @@ Clean up (also deletes the test logs and downloads):
 ```powershell
 docker compose down -v
 Remove-Item -Recurse -Force .local-test
+```
+
+**Rotation test** (nothing is sent twice at midnight). It doesn't need Cowrie:
+made-up lines go into a log that is renamed the way Cowrie renames it. Takes
+about 2 minutes.
+
+```powershell
+docker build -q --platform linux/amd64 -t hp-fluent-bit:local fluent-bit
+$alpine = 'alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2'
+docker run --rm -v hprot-log:/log $alpine touch /log/cowrie.json
+docker run -d --name hprot-fb --network none --read-only -v hprot-log:/var/log/cowrie:ro -v hprot-state:/fluent-bit/state hp-fluent-bit:local -c /fluent-bit/etc/fluent-bit.local.yaml
+Start-Sleep 5
+docker run --rm -v hprot-log:/log $alpine sh -c 'for i in $(seq 200); do echo ROT-A-$i; done >> /log/cowrie.json; mv /log/cowrie.json /log/cowrie.json.2026-12-10; for i in $(seq 200); do echo ROT-B-$i; done >> /log/cowrie.json'
+Start-Sleep 100
+$sent = @(docker logs hprot-fb 2>$null | Select-String 'ROT-' | ForEach-Object { $_.Line })
+"$($sent.Count) lines sent, $(@($sent | Sort-Object -Unique).Count) different"
+# pass: 400 lines sent, 400 different. Without exclude_path: 600 sent.
+docker rm -f hprot-fb
+docker volume rm hprot-log hprot-state
 ```
 
 ## Proof tests on a real sensor

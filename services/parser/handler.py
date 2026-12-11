@@ -29,7 +29,10 @@ log.setLevel(logging.INFO)
 
 RAW_BUCKET = os.environ.get("RAW_BUCKET", "")
 WORKERS = 8  # sessions updated at once
-MIN_TIME_LEFT_MS = 20_000  # below this, leave a message for the next run
+# Below this, leave a message for the next run. The trigger sends one message
+# per run (batch_size = 1), so a run starts with the full timeout and this
+# never fires in practice; it stays as a guard if the batch size is raised.
+MIN_TIME_LEFT_MS = 20_000
 
 _s3 = None
 
