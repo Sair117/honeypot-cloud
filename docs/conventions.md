@@ -153,7 +153,7 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 | When | Job | Logs in as | What it does |
 |---|---|---|---|
 | A PR touches `infra/`, `sensor/` or `services/` | `images-check` | Nothing | Builds and scans (Trivy) the images the PR changes, or all of them if `.trivyignore` or the image script changed |
-| | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change |
+| | `plan` | `gha-plan` (read-only) | `fmt -check`, `init` and `plan` for every stack. Comments on the PR with which resources would change. A newer push waits for a running plan; it never cancels it |
 | Merge to `main` | `images-plan`, `images-push` | `gha-images`; the build and scan run before it logs in | Lists images whose tag isn't in ECR yet, builds and scans those, then pushes them |
 | | `apply` | `gha-apply` | Waits for the image jobs, then for a reviewer to approve the `prod` deployment. Then copies the sensors' and the hub's secrets to Parameter Store ([ADR-0004](adr/0004-sensor-secrets-github-to-parameter-store.md), [ADR-0005](adr/0005-hub-secrets-same-route.md); a bad value stops the job here), and plans and applies every stack, stopping at the first failure. If the images weren't pushed, it skips the stacks that run images (they use `var.image_tags`) and fails, but the other stacks still deploy |
 
@@ -172,6 +172,14 @@ every image (any folder with a `Dockerfile` directly under `sensor/` or
 - **Before you approve a deployment,** read the PR's plan comment. The apply
   plans again from `main`, so it matches the PR as long as the PR was up to
   date with `main`.
+- **`Error acquiring the state lock`** (a plan or apply waited 5 minutes for
+  a stack's lock). Usually another run holds it: wait for that one. If the
+  log's `Created:` time is from a run that is no longer running (cancelled,
+  timed out or killed), the lock was left behind, and every plan and apply of
+  that stack fails until it's removed. The hub owner deletes
+  `<stack path>/terraform.tfstate.tflock` in the state bucket (`hp-tfstate-…`),
+  which is what `terraform force-unlock` does, and then re-runs the failed
+  job. Never delete `terraform.tfstate` itself.
 - **Comments and logs show resource names, never values.** The repo is
   public: account IDs and IPs are hidden, and raw Terraform output is never
   printed. For the full plan of a hub stack, run `terraform plan` locally

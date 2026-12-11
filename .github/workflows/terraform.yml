@@ -165,9 +165,13 @@ jobs:
       contents: read
       id-token: write # the OIDC token AWS checks
       pull-requests: write # the summary comment
+    # A newer push waits for the running plan instead of cancelling it. A
+    # cancelled plan can be killed while it holds a stack's state lock, and
+    # every plan and apply of that stack then fails until someone removes it
+    # (hub/geo, 2026-12-11). Only the newest waiting run is kept.
     concurrency:
       group: terraform-plan-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
