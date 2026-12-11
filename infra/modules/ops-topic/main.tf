@@ -5,9 +5,16 @@
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
+locals {
+  # The provider's region unless a region is given (AWS provider 6.x puts
+  # `region` on each resource).
+  region = coalesce(var.region, data.aws_region.current.region)
+}
+
 resource "aws_sns_topic" "this" {
   #checkov:skip=CKV_AWS_26:Budgets can't publish to a topic encrypted with the AWS-managed key, and customer-managed keys are on the never-use list; messages hold only costs and resource names
-  name = "hp-ops"
+  region = var.region
+  name   = "hp-ops"
 }
 
 # Who may publish. Same-account people and roles need nothing here (their
@@ -37,8 +44,9 @@ data "aws_iam_policy_document" "this" {
     }
   }
 
-  # CloudWatch alarms in this account and region (the hub's dead-letter
-  # alarm first). A topic policy of our own replaces SNS's default one, so
+  # CloudWatch alarms in this account and the topic's region (the hub's
+  # dead-letter alarm first). An alarm can only notify a topic in its own
+  # region, so each region with alarms needs its own hp-ops. A topic policy of our own replaces SNS's default one, so
   # without this an alarm's action fails with "CloudWatch Alarms is not
   # authorized to perform: SNS:Publish" (AWS's documented statement).
   statement {
@@ -60,12 +68,13 @@ data "aws_iam_policy_document" "this" {
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:cloudwatch:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:alarm:*"]
+      values   = ["arn:aws:cloudwatch:${local.region}:${data.aws_caller_identity.current.account_id}:alarm:*"]
     }
   }
 }
 
 resource "aws_sns_topic_policy" "this" {
+  region = var.region
   arn    = aws_sns_topic.this.arn
   policy = data.aws_iam_policy_document.this.json
 }
