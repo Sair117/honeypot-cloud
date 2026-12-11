@@ -23,9 +23,8 @@ queue, in [`hub/ingestion`](../ingestion/README.md).
 reaches the dead-letter queue within about 90 minutes (5 tries × 1080 s). Past
 2 hours, the parser isn't retrying; it isn't running.
 
-**Not here yet:** the sensor heartbeat (plan.md step 11), and the break-out
-alarms on the sensors' traffic, which live with the sensors
-(`infra/modules/sensor`).
+**Not here yet:** the sensor heartbeat (plan.md step 11). The break-out alarms
+on the sensors' traffic live with the sensors (`infra/modules/sensor`, #53).
 
 ## Order
 

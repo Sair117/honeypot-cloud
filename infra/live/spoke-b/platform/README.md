@@ -7,7 +7,8 @@ Account B's account-level settings (Member 3, @Sair117). Applied by CI through
 | What | Why |
 |---|---|
 | SSM Default Host Management in us-east-1 and eu-west-1 ([module](../../../modules/ssm-default-host/README.md)) | Admins reach the sensors through Session Manager. The sensors have no admin SSH port, and `hp-sensor-<code>` has no SSM management permissions (it only reads its own secrets, ADR-0004) |
-| SNS topic `hp-ops` in us-east-1 ([module](../../../modules/ops-topic/README.md)) | Where the budget kill switch reports. **Account B's owner subscribes their email in the console** (steps in the module's README) |
+| SNS topic `hp-ops` in us-east-1 ([module](../../../modules/ops-topic/README.md)) | Where the budget kill switch and the `use1` sensor's alarms report. **Account B's owner subscribes their email in the console** (steps in the module's README) |
+| SNS topic `hp-ops` in eu-west-1 (same module) | Where the `euw1` sensor's alarms report: an alarm can only notify a topic in its own region. **Subscribe to this one too**, with the console switched to eu-west-1 |
 | CloudTrail trail `hp-trail`, home region us-east-1 ([module](../../../modules/account-trail/README.md), `trail.tf`) | Management events from every region of this account, delivered to the hub's bucket (`hub/platform`), where nobody in this account can change or delete them (ADR-0006) |
 
 The budget kill switch itself is in `infra/live/spoke-b/sensors`, next to the

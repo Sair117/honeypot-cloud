@@ -18,7 +18,8 @@ builds nothing.
 The persona and login rules are **not** inputs: Terraform never sees them
 (below).
 
-Outputs: `instance_id`, `role_arn`, and `public_ip`. The IP lands in state
+Outputs: `instance_id`, `role_arn`, `flow_log_group`, `alarm_names`, and
+`public_ip`. The IP lands in state
 only: never put it in git, docs, PRs or chat.
 
 ## Persona and login rules (ADR-0004)
@@ -66,6 +67,7 @@ replaces the instance (`user_data_replace_on_change`).
 | Persona and login rules mandatory (fail closed) | `boot.sh.tftpl` (`hp-secrets`) |
 | Each sensor reads only its own Parameter Store values | `iam.tf` (`ReadOwnSecrets`) |
 | Rotated logs pruned after 3 days | `boot.sh.tftpl` (`hp-prune.timer`) |
+| Detection: a break-out onto the host (flow logs, 2 alarms) | `flow_logs.tf` (below) |
 
 ## The container firewall (`DOCKER-USER`), rule by rule
 
@@ -89,6 +91,60 @@ gateway as unreachable from inside the Cowrie container.
 The security group still blocks everything but 80/443 out, but it doesn't
 filter Amazon's link-local services (DNS, NTP, IMDS). Rules 3 and 4 decide
 those for Cowrie.
+
+## Flow logs and break-out alarms
+
+Every connection in and out of the sensor's VPC, accepted or refused, is
+logged in 1-minute windows to CloudWatch Logs `/hp/sensor/<code>/flow-logs`
+(kept 7 days). VPC Flow Logs writes them with role `hp-flow-logs-<code>`,
+which can write only to that group. The sensor's own role has no Logs or EC2
+permissions, so an intruder holding it can't switch them off.
+
+| Alarm | Fires when | Why that's suspicious |
+|---|---|---|
+| `hp-sensor-<code>-outbound-blocked` | The host started a TCP or UDP connection that the security group refused (not from port 22, not to NTP's port 123), in a 5-minute window | Cowrie can't: the host firewall drops its traffic first (rule 6 above). The host's own services use only 443, plus Amazon's DNS and NTP, which flow logs don't record. Normally zero |
+| `hp-sensor-<code>-outbound-volume` | Over 100 MiB sent in 15 minutes on connections the host started | Normal is a few MB of log uploads. More means flooding someone or sending data out |
+
+Both email `hp-ops` in the sensor's own account and region, on firing and on
+clearing: account B's us-east-1 topic (`use1`) and eu-west-1 topic (`euw1`),
+account C's ap-south-1 topic (`aps1`). An alarm can only notify a topic in its
+own region. **Subscribe to each topic in your account.**
+
+**What they can't see:** what was sent (flow logs record who, when and how
+much, not content); an intruder who stays on 80/443 at low volume; traffic to
+Amazon's DNS, NTP and IMDS.
+
+**Test (account owner, after the apply):**
+1. Open a Session Manager shell on the sensor. That's the host, not Cowrie.
+2. Run `timeout 5 bash -c '</dev/tcp/203.0.113.10/6667'`. 203.0.113.10 is a
+   documentation address; the security group refuses the connection, so
+   nothing leaves the VPC.
+3. Within about 10 to 15 minutes the alarm goes **In alarm** and emails. About
+   5 minutes later it clears and emails again.
+
+**If it fires:**
+1. **CloudWatch** > **Logs Insights**, log group `/hp/sensor/<code>/flow-logs`:
+   ```
+   parse @message "* * * * * * * * * * * * * * *" as version, account, eni, src, dst, srcport, dstport, protocol, packets, bytes, start, end, action, status, direction
+   | filter direction = "egress" and srcport != "22"
+   | sort @timestamp desc
+   | limit 50
+   ```
+2. If no teammate can explain it (a test, an update), stop the instance:
+   **EC2** > the instance > **Instance state** > **Stop**. The disk stays,
+   for a look later. Then tell the team.
+3. Don't paste the addresses into GitHub or chat (conventions, private
+   values).
+
+**Changing a filter:** test it first. In the console: the log group >
+**Metric filters** > **Create metric filter** > paste the pattern > **Test
+pattern** against sample lines. `tests/validation.tftest.hcl` pins the
+tested patterns.
+
+**Cost:** CloudWatch Logs charges $0.50 per GB ingested. Most records are
+refused scans: expect tens of MB a day per sensor, so well under $1 a month.
+The 2 alarms and 2 metrics per sensor fit the free tier (10 of each per
+account).
 
 ## Checks
 

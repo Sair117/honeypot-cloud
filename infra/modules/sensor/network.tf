@@ -18,7 +18,6 @@ data "aws_ec2_instance_type_offerings" "t3_micro" {
 }
 
 resource "aws_vpc" "this" {
-  #checkov:skip=CKV2_AWS_11:VPC flow logs cost CloudWatch money; the sensor records every connection itself (Cowrie) and the SG allows only 22 in, 80/443 out
   cidr_block = var.vpc_cidr
   # The Amazon DNS resolver (VPC base + 2) must work: Docker points the
   # Cowrie container at it, and the firewall allows only that DNS server.
