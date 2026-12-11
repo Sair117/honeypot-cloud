@@ -18,7 +18,7 @@ reachable only inside the cluster, or through an SSM port-forward.
 | Endpoint | Reads |
 |---|---|
 | `GET /health` | Nothing (for Kubernetes' probes) |
-| `GET /sessions?day=&sensor=&gated=&limit=&cursor=` | `hp-sessions`, index `by-day`, newest first. `limit` 1-200 (default 50). Pass `next_cursor` back as `cursor` for the next page. Filters apply after the page is read, so a filtered page can be short and still have a next one |
+| `GET /sessions?day=&sensor=&gated=&limit=&cursor=` | `hp-sessions`, index `by-day`, newest first. `limit` 1-200 (default 50). Pass `next_cursor` back as `cursor` for the next page. With `sensor` or `gated` it reads on until `limit` match, the day ends, or 20,000 sessions have been read (DynamoDB filters after each page, and well under 1 session in 100 passes the gate); a short page with a `next_cursor` means it hit that cap |
 | `GET /sessions/{id}` | `hp-sessions` item + its `hp-events` (oldest first, at most 2,000; `events_truncated` says if cut) |
 | `GET /stats?days=7` | `by-day` for each day of the window (1-30 days, today included; at most 100,000 sessions, `truncated` says if cut) + `hp-attackers` `by-score` for the 10 top attackers seen in the window |
 | `GET /blocklist` | `hp-attackers` index `blocked`: `active` and not yet expired. `?format=txt`: one IP per line |

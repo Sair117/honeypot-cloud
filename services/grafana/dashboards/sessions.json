@@ -105,7 +105,7 @@
       "id": 1,
       "type": "table",
       "title": "Analysed sessions on $day",
-      "description": "Sessions that passed the gate (a successful login or a command), newest first, from the day's newest 2,000 sessions. Click a session ID to see it below.",
+      "description": "Sessions that passed the gate (a successful login or a command), newest first, at most 200. The API looks through up to 20,000 of the day's sessions to find them. Click a session ID to see it below.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
         "uid": "hp-api"
@@ -209,12 +209,7 @@
               "type": "number"
             }
           ],
-          "filters": [],
-          "pagination_mode": "cursor",
-          "pagination_max_pages": 10,
-          "pagination_param_cursor_field_name": "cursor",
-          "pagination_param_cursor_field_type": "query",
-          "pagination_param_cursor_extraction_path": "next_cursor"
+          "filters": []
         }
       ],
       "fieldConfig": {
