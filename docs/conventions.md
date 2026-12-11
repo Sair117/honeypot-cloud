@@ -89,6 +89,7 @@ repo**:
 | `infra/live/hub/geo/` | `infra/live/hub/geo/terraform.tfstate` |
 | `infra/live/hub/ingestion/` | `infra/live/hub/ingestion/terraform.tfstate` |
 | `infra/live/hub/k3s/` | `infra/live/hub/k3s/terraform.tfstate` |
+| `infra/live/hub/monitoring/` | `infra/live/hub/monitoring/terraform.tfstate` |
 | `infra/live/hub/parser/` | `infra/live/hub/parser/terraform.tfstate` |
 | `infra/live/hub/platform/` | `infra/live/hub/platform/terraform.tfstate` |
 | `infra/live/hub/tables/` | `infra/live/hub/tables/terraform.tfstate` |
