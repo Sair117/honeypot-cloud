@@ -165,7 +165,11 @@ resource "aws_lambda_function" "parser" {
 resource "aws_lambda_event_source_mapping" "raw_events" {
   event_source_arn = local.ingestion.queue_arn
   function_name    = aws_lambda_function.parser.arn
-  batch_size       = 5
+
+  # One object per run. With more, one slow object timed out the whole run
+  # and cost every message in it a try, and messages skipped for lack of time
+  # used up a try too, so objects could reach the DLQ without failing.
+  batch_size = 1
 
   # Only the messages that failed are retried, not the whole batch.
   function_response_types = ["ReportBatchItemFailures"]

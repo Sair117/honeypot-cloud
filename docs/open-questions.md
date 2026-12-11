@@ -225,6 +225,10 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   **2026-12-10:** the timeout fix is made (parser 180 s and 512 MB, queue
   visibility 1080 s). The replay can follow once it's applied.
 
+  **2026-12-11:** the same PR also sets the trigger to one message per run
+  (`batch_size = 1`). Redrive the dead-letter queue, then replay, only after
+  it's applied.
+
 ## Q15. Will CI lint and test `scripts/`?
 
 - **Status:** answered
