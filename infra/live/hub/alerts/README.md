@@ -14,6 +14,7 @@ Day 7 adds the attack alerts here (`hp-alerter`).
 |---|---|---|
 | `hub/k3s` | The budget kill switch (`hp-kill-switch`, $60) | At 80 %, and when it stops the k3s nodes |
 | `hub/ingestion` | Alarm `hp-raw-events-dlq-depth` | When a raw log lands in the dead-letter queue, and again when the queue is empty |
+| `hub/monitoring` | Alarms `hp-<function>-errors` (7), `hp-workflow-failed`, `hp-raw-events-stuck` ([README](../monitoring/README.md)) | When a Lambda fails, a workflow run fails, or the parser stops taking messages; again when each clears |
 
 **Why a stack of its own:** stacks apply in alphabetical order
 ([conventions](../../../../docs/conventions.md#terraform), "Order"), and if one

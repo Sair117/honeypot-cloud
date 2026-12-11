@@ -82,6 +82,7 @@ infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot scri
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
 infra/modules/account-trail/ Day 3: one account's CloudTrail trail (hp-trail), delivering to the hub bucket (@Sair117)
 infra/modules/k3s-cluster/ Day 4: the hub's 2 k3s nodes (VPC, roles, boot and deploy script); ADR-0007 (@Sair117)
+infra/live/hub/monitoring/ Day 7-10: health alarms: every Lambda's errors, failed workflow runs, a stuck parser queue; to hp-ops (@Sair117)
 infra/live/hub/k3s/        Day 4: the cluster, and release.zip (chart + image tags) that the server installs, and the hub's $60 kill switch; start/stop and access in its README (@Sair117)
 infra/modules/kill-switch/ Day 3: budget hp-kill-switch that stops an account's instances at its limit; called from the stacks that own them (@Sair117)
 infra/modules/ops-topic/   Day 3: SNS topic hp-ops, where platform alerts go; emails subscribed in the console (@Sair117)
