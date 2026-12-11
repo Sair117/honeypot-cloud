@@ -1,4 +1,4 @@
-# services/parser: `hp-parser`
+# services/parser: `hp-parser` and `hp-sweeper`
 
 Turns raw Cowrie logs into events and sessions, and starts the analysis for
 the sessions worth analysing (Member 1, Day 6). Deployed by
@@ -7,6 +7,7 @@ the sessions worth analysing (Member 1, Day 6). Deployed by
 | File | What |
 |---|---|
 | `handler.py` | The Lambda: queue messages, S3 objects, failures |
+| `sweeper.py` | The other Lambda: ends sessions that never got a closed event |
 | `lines.py` | Keys, lines and limits. Pure Python, no AWS |
 | `sessions.py` | The session summary, the gate, the workflow start |
 | `tests/` | Against moto, plus every synthetic case from `scripts/` |
@@ -35,8 +36,8 @@ leave a partial one behind.
 | Field | Value |
 |---|---|
 | `src_ip`, `start_ts`, `day` | From the earliest event |
-| `status` | `closed` once `cowrie.session.closed` is there, else `open` (and `open_shard`) |
-| `end_ts`, `duration_s` | From the closed event (`duration_ms` / 1000); absent while open |
+| `status` | `closed` once `cowrie.session.closed` is there; else `open` (and `open_shard`), or `swept` once the sweeper ended it |
+| `end_ts`, `duration_s` | From the closed event (`duration_ms` / 1000); absent otherwise |
 | `login_attempts` | Failed plus successful logins |
 | `commands_count` | `cowrie.command.input` only; `command.failed` repeats a command |
 | `downloads_count`, `uploads_count` | `file_download` and `file_upload`, not `.failed` |
@@ -74,14 +75,37 @@ The objects stay in S3 either way and can be replayed
 ([`scripts/`](../../scripts/README.md)). Logs hold keys, counts and error
 codes, never anything from inside a log.
 
-**A very large burst:** sessions are updated 8 at a time. An object with
-thousands of sessions could still need more than the 60 s timeout; it would
-then end in the dead-letter queue.
+**A very large burst:** sessions are updated 8 at a time, about 55–75 ms a
+session at 256 MB (measured December 2026), so an object near Fluent Bit's 5M
+limit, with about 2,000 sessions, needed about two minutes. The parser has
+512 MB and a 180 s timeout. An object that needs longer would end in the
+dead-letter queue.
 
-## Not here yet
+## The sweeper
 
-The sweeper for sessions that never get a closed event (section 4) comes in a
-follow-up. Until then they stay `open`.
+Some sessions never get a closed event (a sensor restart, a lost line). Every
+10 minutes `hp-sweeper` ends the open sessions with no new event for 30 minutes
+(section 4):
+
+1. Queries the sparse `open` index, oldest first, never a scan. At most 500 a
+   run; it logs how many are left for the next one.
+2. Sets `status: "swept"` and `gated`, and removes `open_shard`. It sets no
+   `end_ts` or `duration_s`.
+3. If the session passes the gate, starts `hp-workflow` with `closed_at` = the
+   session's `last_event_ts`.
+
+**It only writes what is still true.** The index lags the table, so the update
+requires the session to be open with the same `last_event_ts`,
+`login_success` and `commands_count`. If the parser changed it, the sweeper
+skips it.
+
+**A failed start is retried:** a session that passes the gate stays in the
+index until its workflow has started.
+
+**A late file doesn't reopen a swept session.** The parser updates its counts
+and keeps it `swept`, and starts the workflow if it now passes the gate. Only
+a `cowrie.session.closed` turns it into `closed`. A session already analysed
+isn't analysed again: its workflow's name is taken.
 
 ## Tests
 

@@ -157,7 +157,10 @@ The workflow waits 60–90 s, then reads the session's events from `hp-events`
 itself, so it also sees events that arrived late.
 
 **Stale sessions:** a sweeper (Member 1) closes any session that has had no new
-event for **30 minutes** (`status: "swept"`) and runs the same gate.
+event for **30 minutes** (`status: "swept"`) and runs the same gate. A swept
+session never closed, so its start input has `closed_at` = its
+`last_event_ts`. It stays `swept` when late events arrive, unless one of them
+is `cowrie.session.closed`.
 
 ## 5. DynamoDB tables (created by Member 2; on-demand capacity)
 
@@ -244,7 +247,7 @@ is the event's time plus 30 days.
 ```
 
 - `status` is one of `open`, `closed` or `swept`. `end_ts` and `duration_s`
-  are absent while a session is open.
+  come from the closed event, so open and swept sessions don't have them.
 - `src_ip`, `start_ts` and `day` come from the session's earliest event.
 - `login_attempts` counts failed and successful logins; `commands_count`
   counts `cowrie.command.input` only (`command.failed` repeats a command);

@@ -13,11 +13,11 @@ locals {
   raw_events_prefix = "raw/"
   raw_events_suffix = ".jsonl.gz"
 
-  # 6 x the longest timeout the parser may have (60 s), as AWS advises for a
+  # 6 x the longest timeout the parser may have (180 s), as AWS advises for a
   # Lambda reading from SQS, so a message isn't handed out again while a run
   # (or its retry after throttling) still holds it. Raise this first if the
   # parser needs longer, or a batching window.
-  raw_events_visibility_timeout = 360
+  raw_events_visibility_timeout = 1080
 }
 
 resource "aws_sqs_queue" "raw_events_dlq" {
