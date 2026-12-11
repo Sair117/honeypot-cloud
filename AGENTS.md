@@ -95,8 +95,8 @@ services/decide/           Day 7: the workflow's last step: enriched record to S
 services/grafana/          Day 9: hp-grafana image: Grafana 13.4 (distroless) + Infinity, the hp-api datasource and 3 dashboards; with tests (@Sair117)
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
-infra/live/hub/parser/     Day 6: Lambda hp-parser and its trigger on hp-raw-events (@mr-kraken2411)
-services/parser/           Day 6: raw logs -> hp-events and hp-sessions, the gate, the workflow start; with tests
+infra/live/hub/parser/     Day 6: Lambda hp-parser and its trigger on hp-raw-events, + hp-sweeper every 10 minutes (@mr-kraken2411)
+services/parser/           Day 6: raw logs -> hp-events and hp-sessions, the gate, the workflow start, + the stale-session sweeper; with tests
 ```
 
 More folders (`infra/live/spoke-*/`, `services/`, `deploy/`) arrive as the

@@ -222,6 +222,19 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `unverified`: they test the blocklist and the rule that an unverified
   session never blocks.
 
+  **2026-12-10:** the timeout fix is made (parser 180 s and 512 MB, queue
+  visibility 1080 s). The replay can follow once it's applied.
+
+  **2026-12-10, list ready:** 963 keys (`use1` 341, `euw1` 299, `aps1` 323),
+  up to 10 minutes after the queue notification went live (2026-12-06
+  19:51:29 UTC), without 68 keys in the proof-test windows
+  ([how it was made](../scripts/README.md#replaying-the-backlog-q14)).
+  Waiting for @Sair117's run (Q20).
+
+  **2026-12-11:** the same PR also sets the trigger to one message per run
+  (`batch_size = 1`). Redrive the dead-letter queue, then replay, only after
+  it's applied.
+
 ## Q15. Will CI lint and test `scripts/`?
 
 - **Status:** answered
@@ -253,4 +266,83 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   both `cowrie.command.input` and `cowrie.command.failed`, and
   `rules.analyse` counts both. If real Cowrie does the same, `total_commands`
   counts that command twice and lowers the coverage %.
+- **Answer:**
+
+## Q18. When were the proof tests on `aps1`?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** the backlog replay (Q14) leaves out the sessions that came from
+  our own laptops. `aps1`'s first upload was 2026-12-01 11:20 UTC, and only
+  account C's owner has Session Manager there, so Member 1 can't find the test
+  time. Until this is answered, all 25 `aps1` objects of 2026-12-01 stay out
+  of the list. **Needed:** the UTC window of the tests, or OK to leave out all
+  of 2026-12-01. If they ran on another day, say so before the replay runs.
+- **Answer:**
+
+## Q19. When was `euw1` proof-tested?
+
+- **Status:** answered
+- **Owner:** @mr-kraken2411, @Sair117
+- **Context:** [plan.md](plan.md#status) (2026-12-01) says all 5 proof tests
+  passed on `use1` and `euw1`, through Session Manager and from a laptop.
+  Account B's CloudTrail event history shows `use1`'s sessions (2026-12-01
+  09:24–10:23 UTC), but no Session Manager session in eu-west-1 at all. So
+  `euw1`'s test time is unknown, and its 32 objects of 2026-12-01 stay out of
+  the replay. **Needed:** when and how `euw1` was tested, or OK to leave out
+  that day. If tests 1–4 weren't run on it, they need running before the
+  report says they passed.
+- **Answer:** Member 1, 2026-12-10: `euw1` was tested the same day as
+  `use1`, 2026-12-01. The time of day isn't recorded, so all of `euw1`'s
+  objects of that day stay out of the replay.
+
+## Q20. Running the backlog replay
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** after the parser timeout fix is applied, with hub admin
+  credentials (Q10, Q14),
+  [these steps](../scripts/README.md#replaying-the-backlog-q14): send Member
+  1's key list (the file is sent privately), redrive the dead-letter queue
+  (17 messages on 2026-12-11, most likely the midnight re-sends that #48
+  stops), then report the queue, dead-letter queue and `hp-parser` error
+  counts. Do you also want to run the first synthetic upload (with
+  `high_risk` and `unverified`, Q14) at the same time?
+- **Answer:**
+
+## Q21. What does `closed_at` hold for a swept session?
+
+- **Status:** open
+- **Owner:** @ArhamKhalid1
+- **Context:** a swept session never got a closed event, but the workflow's
+  start input has `closed_at` ([data contract](data-contract.md) section 4).
+  The sweeper sends the session's `last_event_ts`, and leaves `end_ts` and
+  `duration_s` out of the session. No workflow step reads `closed_at` today,
+  and without `end_ts` the scorer takes the start time for `last_seen`. The
+  PR that adds the sweeper writes this into sections 4 and 5. OK?
+- **Answer:**
+
+## Q22. Who builds the parser's and the sweeper's error alarms?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** [plan.md](plan.md#security-controls-owner-due-day) lists alarms
+  for Lambda errors under Member 3 (Detection), and Q9 sends the parser's to
+  `hp-ops`. None exist yet for `hp-parser` or `hp-sweeper`, and the sweeper's
+  PR doesn't add one. Are they part of your alarms, or should Member 1 add
+  them in `infra/live/hub/parser`?
+- **Answer:**
+
+## Q23. Do we accept losing lines if Fluent Bit is down at midnight?
+
+- **Status:** open
+- **Owner:** @mr-kraken2411, @Sair117
+- **Context:** since the midnight re-send fix
+  ([sensor](../sensor/README.md#how-a-log-line-travels)), if Fluent Bit is down
+  when Cowrie renames its log, the lines written since it stopped aren't
+  shipped (in the test, all 50 of them). It takes an outage that spans the
+  first write after midnight UTC; systemd restarts Fluent Bit after 10 s. The
+  lines stay on the sensor's disk for 3 days. Options: accept it, and copy
+  them up by hand if it ever happens; or follow up (stop Cowrie renaming the
+  file, or have the host ship the dated copy).
 - **Answer:**

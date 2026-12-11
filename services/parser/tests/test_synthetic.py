@@ -7,9 +7,10 @@ field the workflow reads differently would show up here.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import handler
+import sweeper
 import synthetic_attack
 from conftest import REPO
 
@@ -27,6 +28,9 @@ def test_every_synthetic_case(hub, tmp_path):
         record = {"messageId": str(number), "body": body}
         result = handler.handler({"Records": [record]}, None)
         assert result == {"batchItemFailures": []}
+    # Only `no_closed` is still open: the sweeper ends it.
+    swept = sweeper.handler({}, None, now=START + timedelta(hours=3))
+    assert swept == {"gated": 1, "left": 0}
 
     rules = synthetic_attack.load(
         "hp_rules", REPO / "services" / "attack-rules" / "rules.py"
@@ -50,12 +54,10 @@ def test_every_synthetic_case(hub, tmp_path):
         assert item["commands_count"] == counts["cowrie.command.input"], case
         assert item["downloads_count"] == counts["cowrie.session.file_download"]
         assert item["uploads_count"] == counts["cowrie.session.file_upload"]
-        if case == "no_closed":  # waits for the sweeper
-            assert item["status"] == "open" and item["gated"] is False
-            continue
         assert item["status"] == expected["status"], case
         assert item["gated"] == expected["gated"], case
-        assert item["end_ts"] == expected["closed_at"], case
+        # A swept session has no end time (`closed_at` is None in the manifest).
+        assert item.get("end_ts") == expected["closed_at"], case
         if not expected["gated"]:
             continue
         started.add(session_id)
