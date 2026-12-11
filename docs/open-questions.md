@@ -261,3 +261,17 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   `rules.analyse` counts both. If real Cowrie does the same, `total_commands`
   counts that command twice and lowers the coverage %.
 - **Answer:**
+
+## Q23. Do we accept losing lines if Fluent Bit is down at midnight?
+
+- **Status:** open
+- **Owner:** @mr-kraken2411, @Sair117
+- **Context:** since the midnight re-send fix
+  ([sensor](../sensor/README.md#how-a-log-line-travels)), if Fluent Bit is down
+  when Cowrie renames its log, the lines written since it stopped aren't
+  shipped (in the test, all 50 of them). It takes an outage that spans the
+  first write after midnight UTC; systemd restarts Fluent Bit after 10 s. The
+  lines stay on the sensor's disk for 3 days. Options: accept it, and copy
+  them up by hand if it ever happens; or follow up (stop Cowrie renaming the
+  file, or have the host ship the dated copy).
+- **Answer:**

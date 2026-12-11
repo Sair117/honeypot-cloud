@@ -15,6 +15,7 @@ pipeline:
     - name: tail
       tag: cowrie
       path: /var/log/cowrie/cowrie.json*
+      exclude_path: /var/log/cowrie/cowrie.json.????-??-??
       db: /fluent-bit/state/tail.db
       db.locking: true
       read_from_head: true
