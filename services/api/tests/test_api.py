@@ -224,6 +224,60 @@ def test_sessions_page_through_with_the_cursor(db, client):
     assert seen == [f"euw1-{n:012x}" for n in (5, 4, 3, 2, 1)]
 
 
+def _gated_day(db, gated_numbers, total=12):
+    """`total` sessions today, gated only where listed (1 is the oldest)."""
+    _put(
+        db,
+        "hp-sessions",
+        *[_session(n, gated=n in gated_numbers) for n in range(1, total + 1)],
+    )
+
+
+def test_a_filtered_list_reads_past_pages_with_no_match(db, client, monkeypatch):
+    # The newest 9 sessions don't pass the gate: on its own, the first page
+    # of 2 would come back empty (Grafana's "unable to merge fields").
+    monkeypatch.setattr(data, "FILTER_PAGE", 2)
+    _gated_day(db, {1, 3})
+    body = client.get("/sessions?gated=true&limit=200").json()
+    assert [s["session_id"] for s in body["items"]] == [
+        "euw1-000000000003",
+        "euw1-000000000001",
+    ]
+    assert body["next_cursor"] is None
+
+
+def test_a_filtered_list_pages_without_gaps_or_repeats(db, client, monkeypatch):
+    # Pages of 4 hold more matches than a request of 2 asks for: the cursor
+    # must carry on after the last one returned, not after the page.
+    monkeypatch.setattr(data, "FILTER_PAGE", 4)
+    _gated_day(db, {2, 4, 5, 6, 7, 9, 11, 12})
+    seen, cursor = [], None
+    for _ in range(10):
+        url = "/sessions?gated=true&limit=2" + (f"&cursor={cursor}" if cursor else "")
+        body = client.get(url).json()
+        assert len(body["items"]) <= 2
+        seen += [s["session_id"] for s in body["items"]]
+        cursor = body["next_cursor"]
+        if not cursor:
+            break
+    assert seen == [f"euw1-{n:012x}" for n in (12, 11, 9, 7, 6, 5, 4, 2)]
+
+
+def test_a_filtered_list_stops_at_its_read_cap(db, client, monkeypatch):
+    monkeypatch.setattr(data, "FILTER_PAGE", 2)
+    monkeypatch.setattr(data, "MAX_FILTERED_READ", 4)
+    _gated_day(db, {1})
+    first = client.get("/sessions?gated=true").json()
+    assert first["items"] == [] and first["next_cursor"]  # 4 read, none matched
+
+    found, cursor = [], first["next_cursor"]
+    while cursor:
+        body = client.get(f"/sessions?gated=true&cursor={cursor}").json()
+        found += [s["session_id"] for s in body["items"]]
+        cursor = body["next_cursor"]
+    assert found == ["euw1-000000000001"]
+
+
 def test_sessions_leave_out_the_evidence(db, client):
     _put(
         db,

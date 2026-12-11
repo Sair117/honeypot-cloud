@@ -23,7 +23,7 @@ hidden: the **Last N days** (or **Day**) selector sets the window.
 | Dashboard | Panels | Endpoints |
 |---|---|---|
 | **Honeypot: overview** (the home page) | Totals; sensor health (red after 15 minutes without an event); world map by country; sessions by sensor; sessions per day, stacked by sensor; top ATT&CK techniques | `/stats` |
-| **Honeypot: sessions** | One day's analysed sessions (from its newest 2,000 sessions) and its newest 200 sessions; one session's summary, techniques with their evidence, and events. Click a session ID to open it | `/stats` (the list of days), `/sessions`, `/sessions/{id}` |
+| **Honeypot: sessions** | One day's analysed sessions and its newest 200 sessions; one session's summary, techniques with their evidence, and events. Click a session ID to open it | `/stats` (the list of days), `/sessions`, `/sessions/{id}` |
 | **Honeypot: response** | The active blocklist (reason, added, expires); top attackers; rule coverage; the commands no rule matched | `/blocklist`, `/stats`, `/unmatched` |
 
 ## Security
@@ -63,13 +63,11 @@ relative URLs; the tests check them.
 Infinity's backend parser sorts columns by name, so each panel's first
 transformation (**Organize fields**) puts them back in the query's order.
 
-**A filtered session list must page.** The API reads a page of the day,
-then filters it (`services/api/README.md`), so `/sessions?gated=true` with
-one page shows only the analysed sessions among the newest 200. The
-analysed-sessions table follows `next_cursor` for up to 10 pages, and
-`grafana.ini` lets Infinity fetch that many. A day with more than 2,000
-sessions shows the analysed ones among its newest 2,000; the tests check the
-paging is there.
+**No panel pages.** Infinity can't join a page with no rows to one with
+rows ("unable to merge fields due to different fields"), and most pages of a
+day hold no analysed session. So each list is one request, and the API reads
+on until it has `limit` matches, up to 20,000 of the day's sessions
+(`services/api/README.md`). The tests check no query pages.
 
 ## Updating
 

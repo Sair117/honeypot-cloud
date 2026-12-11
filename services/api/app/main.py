@@ -83,7 +83,12 @@ def list_sessions(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
 ) -> dict:
-    """One day's session summaries (default today, UTC), newest first."""
+    """One day's session summaries (default today, UTC), newest first.
+
+    With `sensor` or `gated`, it reads on until `limit` sessions match (see
+    data.sessions_page), so a short page means the day ran out or the read
+    cap was reached; `next_cursor` carries on either way.
+    """
     day = _valid_day(day) if day else _now().date().isoformat()
     start_key = _decode_cursor(cursor, day) if cursor else None
 

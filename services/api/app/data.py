@@ -19,6 +19,8 @@ ATTACKERS_TABLE = os.environ.get("ATTACKERS_TABLE", "hp-attackers")
 UNMATCHED_TABLE = os.environ.get("UNMATCHED_TABLE", "hp-unmatched")
 
 MAX_EVENTS = 2000  # events returned for one session
+MAX_FILTERED_READ = 20_000  # sessions read for one filtered /sessions request
+FILTER_PAGE = 1000  # sessions read per DynamoDB page while filtering
 MAX_STATS_SESSIONS = 100_000  # sessions read for one /stats window
 MAX_BLOCKLIST = 10_000  # active blocklist entries returned
 TOP_ATTACKER_PAGES = 10  # pages of the by-score index read for top attackers
@@ -52,16 +54,19 @@ def plain(value):
 def sessions_page(
     day: str, sensor: str | None, gated: bool | None, limit: int, start_key: dict | None
 ) -> tuple[list[dict], dict | None]:
-    """One page of a day's sessions, newest first (the by-day index).
+    """Up to `limit` of a day's sessions, newest first (the by-day index), and
+    the key to carry on from (None at the end of the day).
 
-    Filters apply after DynamoDB reads `limit` items, so a filtered page can
-    hold fewer items and still have a next page.
+    Without a filter that is one DynamoDB page. DynamoDB applies a filter
+    after it reads each page, so on its own a filtered page often holds none
+    of what was asked for (well under 1 session in 100 passes the gate). So a
+    filtered request reads on until `limit` sessions match, the day ends, or
+    MAX_FILTERED_READ sessions have been read; the key carries on either way.
     """
     kwargs = {
         "IndexName": "by-day",
         "KeyConditionExpression": Key("day").eq(day),
         "ScanIndexForward": False,
-        "Limit": limit,
     }
     condition = None
     if sensor is not None:
@@ -69,12 +74,35 @@ def sessions_page(
     if gated is not None:
         gate = Attr("gated").eq(gated)
         condition = gate if condition is None else condition & gate
-    if condition is not None:
-        kwargs["FilterExpression"] = condition
-    if start_key:
-        kwargs["ExclusiveStartKey"] = start_key
-    response = _table(SESSIONS_TABLE).query(**kwargs)
-    return response.get("Items", []), response.get("LastEvaluatedKey")
+    table = _table(SESSIONS_TABLE)
+
+    if condition is None:
+        kwargs["Limit"] = limit
+        if start_key:
+            kwargs["ExclusiveStartKey"] = start_key
+        response = table.query(**kwargs)
+        return response.get("Items", []), response.get("LastEvaluatedKey")
+
+    kwargs["FilterExpression"] = condition
+    items: list[dict] = []
+    read = 0
+    key = start_key
+    while True:
+        if key:
+            kwargs["ExclusiveStartKey"] = key
+        kwargs["Limit"] = min(FILTER_PAGE, MAX_FILTERED_READ - read)
+        response = table.query(**kwargs)
+        items += response.get("Items", [])
+        read += response.get("ScannedCount", kwargs["Limit"])
+        key = response.get("LastEvaluatedKey")
+        if key is None or len(items) >= limit or read >= MAX_FILTERED_READ:
+            break
+    if len(items) > limit:
+        # The last page held more than was asked for: carry on right after
+        # the last one returned, so the rest come on the next request.
+        items = items[:limit]
+        key = {name: items[-1][name] for name in ("day", "start_ts", "session_id")}
+    return items, key
 
 
 def session(session_id: str) -> dict | None:

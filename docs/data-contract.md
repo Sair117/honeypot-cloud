@@ -441,6 +441,10 @@ return `next_cursor`. Every response is cached for 60 s.
 | `GET /blocklist` | Active entries. `?format=txt` gives one IP per line |
 | `GET /unmatched?limit=` | Coverage plus top patterns |
 
+With `sensor` or `gated`, `/sessions` reads on until `limit` sessions match
+(at most 20,000 read for one request), so a short page with a `next_cursor`
+means that cap was reached, not the end of the day.
+
 `/sessions` returns `{"day", "items": [...], "next_cursor", "schema_version"}`;
 items have the same fields as `hp-sessions`, without
 `analysis.techniques[].evidence`. `/sessions/{id}` adds `events` (oldest

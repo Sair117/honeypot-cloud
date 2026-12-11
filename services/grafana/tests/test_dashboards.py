@@ -78,24 +78,13 @@ def test_every_query_calls_an_api_endpoint(path):
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.name)
-def test_filtered_session_lists_follow_the_cursor(path):
-    """The API filters after it reads a page, so a filtered list must follow
-    next_cursor, or it shows only what the newest page happened to hold."""
+def test_no_query_uses_infinity_paging(path):
+    """Infinity can't join a page with no rows to one with rows ("unable to
+    merge fields due to different fields"), and a filtered day is mostly
+    pages with no rows. The API reads on until it has enough instead."""
     for title, q in queries(load(path)):
-        keys = {p["key"] for p in q["url_options"].get("params", [])}
-        if q["url"] == "/sessions" and keys & {"gated", "sensor"}:
-            assert q.get("pagination_mode") == "cursor", title
-            assert q["pagination_param_cursor_field_name"] == "cursor", title
-            assert q["pagination_param_cursor_extraction_path"] == "next_cursor", title
-
-
-def test_infinity_may_fetch_the_pages_the_dashboards_ask_for():
-    ini = configparser.ConfigParser(interpolation=None)
-    ini.read(ROOT / "grafana.ini")
-    allowed = int(ini["plugin.yesoreyeram-infinity-datasource"]["pagination_max_pages"])
-    for path in DASHBOARDS:
-        for title, q in queries(load(path)):
-            assert q.get("pagination_max_pages", 1) <= allowed, title
+        assert q.get("pagination_mode", "none") == "none", title
+        assert not any(k.startswith("pagination") for k in q), title
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.name)
