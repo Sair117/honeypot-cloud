@@ -271,7 +271,8 @@ docker build -q --platform linux/amd64 -t hp-fluent-bit:local fluent-bit
 docker network create hb-net
 docker run -d --name hb-moto --network hb-net -p 127.0.0.1:5000:5000 motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
 Start-Sleep 5
-curl.exe -s -X PUT http://127.0.0.1:5000/hb-test
+$sign = '--aws-sigv4', 'aws:amz:us-east-1:s3', '--user', 'hbtest:hbtest-secret-123'
+curl.exe -s -X PUT @sign http://127.0.0.1:5000/hb-test
 # The production config, with an endpoint line added to both s3 outputs
 $config = (Get-Content fluent-bit\fluent-bit.yaml -Raw) -replace "`r`n", "`n" -replace "(?m)^( +)region: us-east-1`n", "`$1region: us-east-1`n`$1endpoint: http://hb-moto:5000`n"
 [IO.File]::WriteAllText("$env:TEMP\hb.yaml", $config)
@@ -280,9 +281,9 @@ docker volume create hb-state
 docker run --rm -v hb-log:/log alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 touch /log/cowrie.json
 docker run -d --name hb-fb --network hb-net --read-only -e HP_SENSOR=use1 -e HP_RAW_BUCKET=hb-test -e AWS_ACCESS_KEY_ID=hbtest -e AWS_SECRET_ACCESS_KEY=hbtest-secret-123 -v hb-log:/var/log/cowrie:ro -v hb-state:/fluent-bit/state -v "$env:TEMP\hb.yaml:/fluent-bit/etc/test.yaml:ro" hp-fluent-bit:local -c /fluent-bit/etc/test.yaml
 Start-Sleep 150
-curl.exe -sI http://127.0.0.1:5000/hb-test/raw/use1/heartbeat | Select-String 'HTTP|Last-Modified'
-curl.exe -s http://127.0.0.1:5000/hb-test/raw/use1/heartbeat
-curl.exe -s "http://127.0.0.1:5000/hb-test?list-type=2" | Select-String -Pattern '<Key>[^<]*</Key>' -AllMatches | ForEach-Object { $_.Matches.Value }
+curl.exe -sI @sign http://127.0.0.1:5000/hb-test/raw/use1/heartbeat | Select-String 'HTTP|Last-Modified'
+curl.exe -s @sign http://127.0.0.1:5000/hb-test/raw/use1/heartbeat
+curl.exe -s @sign "http://127.0.0.1:5000/hb-test?list-type=2" | Select-String -Pattern '<Key>[^<]*</Key>' -AllMatches | ForEach-Object { $_.Matches.Value }
 docker ps --filter name=hb-fb --format '{{.Status}}'
 # Run the HEAD line again a minute later: Last-Modified should have moved.
 docker rm -f hb-fb hb-moto
@@ -291,7 +292,8 @@ docker network rm hb-net
 ```
 
 Pass: `HTTP/1.1 200`, a `Last-Modified` that moves forward about every minute,
-a body like `{"date":"2026-12-11T17:56:02.123456Z","heartbeat":"use1"}`, **one**
+a body like `{"date":"2026-12-11T18:02:02.267563Z","heartbeat":"use1"}` (the object's
+`Last-Modified` is about a minute later than that date), **one**
 key, `raw/use1/heartbeat`, and the container still `Up` after 150 s. Fluent
 Bit 5.2.1 crashes at the second beat if the `dummy` input has
 `flush_on_startup`, so the test must run past a minute.
