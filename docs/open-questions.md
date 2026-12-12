@@ -298,7 +298,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q20. Running the backlog replay
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @Sair117
 - **Context:** after the parser timeout fix is applied, with hub admin
   credentials (Q10, Q14),
@@ -308,7 +308,18 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   stops), then report the queue, dead-letter queue and `hp-parser` error
   counts. Do you also want to run the first synthetic upload (with
   `high_risk` and `unverified`, Q14) at the same time?
-- **Answer:**
+- **Answer:** @Sair117, done on 2026-12-11, after #48 and #50 were applied.
+  **Redrive:** the 17 dead-letter messages at 16:59 UTC; all parsed, 0
+  errors, slowest run 62 s of 180. **Replay:** the 963 keys at 17:17 UTC
+  (`--send`); all parsed by 17:23, 0 errors, slowest run 20 s, both queues
+  empty after. **First synthetic upload:** yes, all cases including
+  `high_risk` and `unverified` (seed 1), at 18:44 UTC: 19 files, 0 parser
+  errors, 17 workflow runs, all succeeded. All 23 sessions match the
+  manifest (status, gate, score, techniques), `no_closed` included (swept at
+  18:53, then analysed), and so do the attackers checked (every gated IP).
+  `high_risk` was blocklisted about 1.5 minutes after the upload;
+  `unverified` reached 70 and wasn't. Both alert requests were skipped,
+  since `hp-alerter` doesn't exist yet.
 
 ## Q21. What does `closed_at` hold for a swept session?
 
