@@ -190,9 +190,9 @@ data. The parser takes the sensor from the key, so they count as that sensor's.
   `SYN` at the start of the key's uuid helps to find the objects, but a real
   random uuid can start with it too. `manifest.json` lists the exact keys.
 - **What they trigger:** `high_risk` puts a documentation IP on the blocklist
-  for 7 days, and `high_risk` and `unverified` ask for an alert email (sent
-  once `hp-alerter` exists). Leave them out with `--cases` if that isn't
-  wanted.
+  for 7 days, and `high_risk` and `unverified` each send an alert email to
+  `hp-attack-alerts` (at most once per IP per 24 hours, so a re-run within a
+  day sends none). Leave them out with `--cases` if that isn't wanted.
 - **What they skew:** session counts, region comparisons, technique totals and
   the unmatched-command coverage. Exclude the documentation ranges in the
   report's analysis.
