@@ -24,6 +24,7 @@ Cowrie ─► Fluent Bit ─► S3 raw ─► SQS ─► parser ─► hp-events
                                                  ├─► scorer ─► hp-sessions, hp-attackers
                                                  ├─► S3 enriched
                                                  └─► decide ─► blocklist + hp-alerter ─► SNS email
+Step Functions run succeeded ─► EventBridge ─► hp-summarize ─► Bedrock ─► hp-sessions.ai_summary
 FastAPI ◄─ hp-sessions / hp-attackers / hp-unmatched / hp-events ─► Grafana
 ```
 
@@ -201,8 +202,8 @@ is the event's time plus 30 days.
 
 | | |
 |---|---|
-| **Written by** | Parser (M1): summary and geo; workflow (M2): `analysis` |
-| **Read by** | Workflow (M2), API (M3) |
+| **Written by** | Parser (M1): summary and geo; workflow (M2): `analysis`; `hp-summarize` (M3): `ai_summary` |
+| **Read by** | Workflow (M2), API (M3), `hp-summarize` (M3) |
 | **PK** | `session_id` (S) |
 | **GSI `by-day`** | PK `day` (S), SK `start_ts` (S). For `/sessions` and `/stats` |
 | **GSI `by-ip`** | PK `src_ip` (S), SK `start_ts` (S). Scorer: "worst session from this IP in 7 days" |
@@ -242,6 +243,13 @@ is the event's time plus 30 days.
     ],
     "reputation_status": "ok"
   },
+  "ai_summary": {
+    "text": "The attacker logged in after 4 attempts, downloaded a script and added an SSH key (T1105, T1098.004). This likely aims at keeping access.",
+    "model": "us.amazon.nova-2-lite-v1:0",
+    "prompt_version": 1,
+    "analysed_at": "2026-12-01T08:18:12.100000Z",
+    "generated_at": "2026-12-01T08:18:20.512000Z"
+  },
   "schema_version": 1
 }
 ```
@@ -259,6 +267,13 @@ is the event's time plus 30 days.
 - `evidence` is the command that matched, truncated to 256 characters.
 - `geo` is filled for **every** session (GeoLite2 City + ASN, local lookup).
   `lat`/`lon` feed the world map.
+- `ai_summary` is **display-only** and may be wrong: nothing uses it to score,
+  block or alert. `hp-summarize` writes it a few seconds after a session's
+  analysis, from the analysis and counts only (never the source IP, raw logs
+  or events), and only while `analysis.analysed_at` still matches its own
+  `analysed_at`. Its `text` is plain text, at most about 600 characters, with
+  links, IPs and host names defanged. Sessions analysed before it existed have
+  none ([services/summarize](../services/summarize/README.md)).
 
 ### `hp-attackers`: one item per source IP (gated sessions only)
 
@@ -522,7 +537,7 @@ N days, today included (1 to 30), and adds `truncated` and `generated_at`.
 | Region comparison | `/stats` → `by_sensor`, `by_day` |
 | Top techniques | `/stats` → `top_techniques` |
 | Top attackers / blocklist | `/stats` → `top_attackers`, `/blocklist` |
-| Session detail (table panels only) | `/sessions`, `/sessions/{id}` |
+| Session detail (table panels only) | `/sessions`, `/sessions/{id}`; the AI summary row reads `ai_summary.text` |
 | Sensor health | `/stats` → `sensor_health` |
 | Unmatched commands (table panel only) | `/unmatched` |
 
