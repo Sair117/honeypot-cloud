@@ -21,8 +21,8 @@ starts them on EC2; test changes here on your laptop first, then run the
 | `cowrie/userdb.txt.example` | The login-rules format, with fake pairs. The real `userdb.txt` is a secret (gitignored) |
 | `persona/persona.env.example` | The persona env var **names**, with obvious placeholder values. The real `persona.env` is a secret (gitignored) |
 | `fluent-bit/Dockerfile` | `fluent/fluent-bit:5.2.1`, pinned by digest, plus our configs. Runs as uid 65534, not root |
-| `fluent-bit/fluent-bit.yaml` | Production: tail `cowrie.json*`, except its dated copies → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz`, gzip, about every minute. Bucket and sensor code come from env vars |
-| `fluent-bit/fluent-bit.local.yaml` | Laptop: the same tail input, printed to stdout. No AWS |
+| `fluent-bit/fluent-bit.yaml` | Production: tail `cowrie.json*`, except its dated copies → S3 `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz`, gzip, about every minute; plus a heartbeat every minute to `raw/<sensor>/heartbeat`. Bucket and sensor code come from env vars |
+| `fluent-bit/fluent-bit.local.yaml` | Laptop: the same tail input, printed to stdout. No AWS, no heartbeat |
 | `compose.yaml` | **Local test only.** Same hardening flags as production, port bound to `127.0.0.1`, Fluent Bit with no network |
 
 ### How a log line travels
@@ -44,7 +44,18 @@ re-sent its whole previous day every night until 2026-12-11.
 **The exception:** if Fluent Bit is down when the rename happens, the lines
 written since it stopped aren't shipped. systemd restarts it after 10 s, so
 this takes an outage that spans the rename. The lines stay on the sensor's
-disk for 3 days.
+disk for 3 days, and we copy them up by hand
+([below](#if-fluent-bit-was-down-at-midnight), Q23).
+
+**The heartbeat.** Every minute, attacks or not, Fluent Bit also overwrites one
+tiny object, `raw/<sensor>/heartbeat` (a `dummy` input and a second `s3`
+output). A sensor can go over 15 minutes without an attack many times a day,
+so the logs can't tell a quiet night from a stopped Fluent Bit; the heartbeat
+can. It isn't a log: the key doesn't end in `.jsonl.gz`, so the bucket's
+notification and the parser ignore it
+([data contract](../docs/data-contract.md) section 3). The hub's alarm fires if
+its modified time is more than 15 minutes old (plan.md, Done means 7). That
+alarm is built in the hub by @Sair117, not here.
 
 On Day 3, Fluent Bit runs with **host networking** and uses the instance
 role through IMDS. IMDS hop limit 1 blocks containers on the Docker bridge,
@@ -103,6 +114,73 @@ The sensor module runs the same images with the same hardening as
 The Docker socket is never mounted. Rotated `cowrie.json.YYYY-MM-DD` files
 are deleted by a daily timer once they're 3 days old. They were shipped while
 they were still `cowrie.json`.
+
+### If Fluent Bit was down at midnight
+
+We accept this gap (Q23). If it happens, the sensor's account owner (B:
+@mr-kraken2411, C: @ArhamKhalid1) copies the missing lines up by hand, from a
+Session Manager shell on the sensor's **host** ([get a shell](#proof-tests-on-a-real-sensor)),
+never from inside Cowrie.
+
+**1. Did it happen?** The heartbeat alarm fired across 00:00 UTC, or systemd's
+own lines show Fluent Bit stopped before midnight and started after it
+(these lines hold no attack data):
+
+```sh
+sudo journalctl -u hp-fluent-bit --since '2 days ago' -o short-iso --no-pager | grep -E 'Started|Stopped'
+```
+
+Note the last `Stopped` time before midnight, say 23:58:10 on 2026-12-10. What's
+missing is every line written to `cowrie.json.2026-12-10` after that time (Cowrie
+renamed the file at midnight, so it's there for 3 days).
+
+**2. Copy them up.** Paste this, with the day and a time **a minute before**
+the stop. It reads only that file, keeps the lines whose `timestamp` is at or
+after that time, leaves out lines Fluent Bit would skip (not JSON, over 64 KB),
+wraps each as `{"log": "<line>"}`, and uploads them 1,000 lines to an object
+under `raw/<sensor>/<day>/` named from its first line, as in the
+[data contract](../docs/data-contract.md) section 3. It uses the instance
+role, which may only `PutObject` under its own `raw/<sensor>/`. It prints
+counts, never a line. A few lines of overlap are harmless: the parser keys
+events by content.
+
+```sh
+sudo python3 - 2026-12-10 2026-12-10T23:57:00 <<'EOF'
+import gzip, json, random, re, string, subprocess, sys, tempfile
+day, stop = sys.argv[1], sys.argv[2]
+volume = "/var/lib/docker/volumes/hp-cowrie-log/_data"
+unit = open("/etc/systemd/system/hp-fluent-bit.service").read()
+bucket = re.search(r"HP_RAW_BUCKET=(\S+)", unit).group(1)
+sensor = re.search(r"HP_SENSOR=(\S+)", unit).group(1)
+kept = []
+for line in open(f"{volume}/cowrie.json.{day}", encoding="utf-8", errors="replace"):
+    line = line.rstrip("\n")
+    try:
+        when = json.loads(line)["timestamp"]
+    except Exception:
+        continue
+    if isinstance(when, str) and when >= stop and len(line.encode()) <= 65536:
+        kept.append((when, line))
+for i in range(0, len(kept), 1000):
+    part = kept[i : i + 1000]
+    first = part[0][0]
+    name = first[11:19].replace(":", "")
+    uuid = "".join(random.choices(string.ascii_letters + string.digits, k=8))
+    key = f"raw/{sensor}/{first[:10]}/{name}-{uuid}.jsonl.gz"
+    body = "".join(json.dumps({"log": l}, separators=(",", ":")) + "\n" for _, l in part)
+    with tempfile.TemporaryDirectory() as folder:
+        path = folder + "/part.jsonl.gz"
+        open(path, "wb").write(gzip.compress(body.encode()))
+        subprocess.run(["aws", "s3api", "put-object", "--region", "us-east-1", "--bucket", bucket, "--key", key, "--body", path], check=True, stdout=subprocess.DEVNULL)
+    print(f"uploaded {len(part)} lines from {first[:19]}")
+print(f"{len(kept)} lines in all")
+EOF
+```
+
+**3. Check.** Each object reaches the parser through the queue like any other.
+`hp-parser` should show no new errors and `hp-raw-events-dlq` stay empty
+(don't poll the queues). Keep objects small: big ones were what timed out the
+parser.
 
 ## Test locally (PowerShell, from `sensor/`)
 
@@ -183,6 +261,42 @@ $sent = @(docker logs hprot-fb 2>$null | Select-String 'ROT-' | ForEach-Object {
 docker rm -f hprot-fb
 docker volume rm hprot-log hprot-state
 ```
+
+**Heartbeat test** (the production config writes `raw/use1/heartbeat` and keeps
+running). It uses a local stand-in for S3 (moto's server, no AWS) and made-up
+credentials. Takes about 3 minutes.
+
+```powershell
+docker build -q --platform linux/amd64 -t hp-fluent-bit:local fluent-bit
+docker network create hb-net
+docker run -d --name hb-moto --network hb-net -p 127.0.0.1:5000:5000 motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+Start-Sleep 5
+$sign = '--aws-sigv4', 'aws:amz:us-east-1:s3', '--user', 'hbtest:hbtest-secret-123'
+curl.exe -s -X PUT @sign http://127.0.0.1:5000/hb-test
+# The production config, with an endpoint line added to both s3 outputs
+$config = (Get-Content fluent-bit\fluent-bit.yaml -Raw) -replace "`r`n", "`n" -replace "(?m)^( +)region: us-east-1`n", "`$1region: us-east-1`n`$1endpoint: http://hb-moto:5000`n"
+[IO.File]::WriteAllText("$env:TEMP\hb.yaml", $config)
+docker volume create hb-log
+docker volume create hb-state
+docker run --rm -v hb-log:/log alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 touch /log/cowrie.json
+docker run -d --name hb-fb --network hb-net --read-only -e HP_SENSOR=use1 -e HP_RAW_BUCKET=hb-test -e AWS_ACCESS_KEY_ID=hbtest -e AWS_SECRET_ACCESS_KEY=hbtest-secret-123 -v hb-log:/var/log/cowrie:ro -v hb-state:/fluent-bit/state -v "$env:TEMP\hb.yaml:/fluent-bit/etc/test.yaml:ro" hp-fluent-bit:local -c /fluent-bit/etc/test.yaml
+Start-Sleep 150
+curl.exe -sI @sign http://127.0.0.1:5000/hb-test/raw/use1/heartbeat | Select-String 'HTTP|Last-Modified'
+curl.exe -s @sign http://127.0.0.1:5000/hb-test/raw/use1/heartbeat
+curl.exe -s @sign "http://127.0.0.1:5000/hb-test?list-type=2" | Select-String -Pattern '<Key>[^<]*</Key>' -AllMatches | ForEach-Object { $_.Matches.Value }
+docker ps --filter name=hb-fb --format '{{.Status}}'
+# Run the HEAD line again a minute later: Last-Modified should have moved.
+docker rm -f hb-fb hb-moto
+docker volume rm hb-log hb-state
+docker network rm hb-net
+```
+
+Pass: `HTTP/1.1 200`, a `Last-Modified` that moves forward about every minute,
+a body like `{"date":"2026-12-11T18:02:02.267563Z","heartbeat":"use1"}` (the object's
+`Last-Modified` is about a minute later than that date), **one**
+key, `raw/use1/heartbeat`, and the container still `Up` after 150 s. Fluent
+Bit 5.2.1 crashes at the second beat if the `dummy` input has
+`flush_on_startup`, so the test must run past a minute.
 
 ## Proof tests on a real sensor
 
