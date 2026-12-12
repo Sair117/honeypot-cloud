@@ -100,7 +100,11 @@ run them with hub admin credentials, once the team has agreed a run
 ([Q10](../docs/open-questions.md), decided).
 
 Both commands act on **Account A** and need `boto3` (in a virtual environment,
-because `python -I` ignores per-user packages) and `HP_RAW_BUCKET`:
+because `python -I` ignores per-user packages) and `HP_RAW_BUCKET`. If you
+signed in with `aws login`, install `boto3[crt]` instead: plain `boto3` can't
+read those credentials and stops with `MissingDependencyException`. With `uv`,
+`uv run --python 3.13 --with 'boto3[crt]' python -I scripts/replay.py ...`
+does both.
 
 ```powershell
 # New synthetic objects: upload only. S3 queues each one by itself.
