@@ -42,10 +42,13 @@ data "aws_iam_policy_document" "attack_alerts" {
     }
   }
 
+  # Publishing over TLS only (AWS's pattern for SNS). A topic policy accepts
+  # only topic actions, so not "SNS:*": SNS rejects that with "Policy
+  # statement action out of service scope" (the first deploy, 2026-12-12).
   statement {
-    sid       = "TlsOnly"
+    sid       = "PublishOverTlsOnly"
     effect    = "Deny"
-    actions   = ["SNS:*"]
+    actions   = ["SNS:Publish"]
     resources = [aws_sns_topic.attack_alerts.arn]
 
     principals {
