@@ -349,7 +349,7 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
 
 ## Q23. Do we accept losing lines if Fluent Bit is down at midnight?
 
-- **Status:** open
+- **Status:** answered
 - **Owner:** @mr-kraken2411, @Sair117
 - **Context:** since the midnight re-send fix
   ([sensor](../sensor/README.md#how-a-log-line-travels)), if Fluent Bit is down
@@ -359,4 +359,9 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   lines stay on the sensor's disk for 3 days. Options: accept it, and copy
   them up by hand if it ever happens; or follow up (stop Cowrie renaming the
   file, or have the host ship the dated copy).
-- **Answer:**
+- **Answer:** accept it. If it ever happens, the account owner copies the
+  missing lines up by hand
+  ([runbook](../sensor/README.md#if-fluent-bit-was-down-at-midnight)). The
+  heartbeat (each sensor's `raw/<sensor>/heartbeat`, checked by the hub's alarm)
+  tells us when Fluent Bit is down, so we'd know to look. Proposed by
+  @Sair117 in the #48 review on 2026-12-11; @mr-kraken2411 agrees.
