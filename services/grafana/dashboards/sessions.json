@@ -1,7 +1,7 @@
 {
   "uid": "hp-sessions",
   "title": "Honeypot: sessions",
-  "description": "One day's sessions, and the detail of one session: summary, techniques and events.",
+  "description": "One day's sessions, and the detail of one session: AI summary, summary, techniques and events.",
   "tags": [
     "honeypot",
     "sessions"
@@ -508,6 +508,97 @@
       "panels": []
     },
     {
+      "id": 7,
+      "type": "table",
+      "title": "AI summary (AI-generated, may be wrong)",
+      "description": "Written by Amazon Nova 2 Lite on Bedrock from this session's analysis and counts (techniques, evidence with addresses removed), never from its raw logs or source IP. It can be wrong or miss things: the techniques and events below are the record. Only analysed sessions get one, a few seconds after their analysis.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "hp-api"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "hp-api"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "/sessions/$session",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": []
+          },
+          "root_selector": "",
+          "columns": [
+            {
+              "selector": "ai_summary.text",
+              "text": "Summary",
+              "type": "string"
+            },
+            {
+              "selector": "ai_summary.generated_at",
+              "text": "Written",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "filterable": false,
+            "minWidth": 70,
+            "wrapText": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Written"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Summary": 0,
+              "Written": 1
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": 4,
       "type": "table",
       "title": "Summary",
@@ -518,7 +609,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 22,
         "w": 8,
         "h": 17
       },
@@ -695,7 +786,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 18,
+        "y": 22,
         "w": 16,
         "h": 17
       },
@@ -809,7 +900,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 39,
         "w": 24,
         "h": 14
       },

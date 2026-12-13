@@ -8,13 +8,13 @@ problem went away.
 
 | Alarm | Fires when | Why it matters |
 |---|---|---|
-| `hp-<function>-errors`, one for each of the 9 Lambdas | The function raised or timed out at least once in 5 minutes | `hp-parser`: a raw log failed (it's retried, then goes to the dead-letter queue). A workflow step: that session's analysis may be lost. `hp-sweeper`: sessions that never closed wait for its next run. `hp-reputation-blacklist`, `hp-geoip-update`: a scheduled download failed. `hp-alerter`: an attack alert email wasn't sent |
+| `hp-<function>-errors`, one for each of the 10 Lambdas | The function raised or timed out at least once in 5 minutes | `hp-parser`: a raw log failed (it's retried, then goes to the dead-letter queue). A workflow step: that session's analysis may be lost. `hp-sweeper`: sessions that never closed wait for its next run. `hp-reputation-blacklist`, `hp-geoip-update`: a scheduled download failed. `hp-alerter`: an attack alert email wasn't sent. `hp-summarize`: a session's AI summary is missing |
 | `hp-workflow-failed` | An `hp-workflow` run failed or timed out | The workflow only retries AWS service errors. A bug in a step fails the run, so its session gets no analysis |
 | `hp-raw-events-stuck` | A message has waited in `hp-raw-events` for over 2 hours | The parser isn't taking messages at all (trigger off, or throttled). That raises no error, and nothing reaches the dead-letter queue |
 
-The 9 Lambdas: `hp-parser`, `hp-sweeper`, `hp-attack-rules`, `hp-scorer`,
+The 10 Lambdas: `hp-parser`, `hp-sweeper`, `hp-attack-rules`, `hp-scorer`,
 `hp-reputation`, `hp-decide`, `hp-reputation-blacklist`, `hp-geoip-update`,
-`hp-alerter`. **A new Lambda needs its name added to `functions` in
+`hp-alerter`, `hp-summarize`. **A new Lambda needs its name added to `functions` in
 `alarms.tf`.**
 
 The dead-letter queue's alarm (`hp-raw-events-dlq-depth`) stays next to its
@@ -46,11 +46,11 @@ After the first apply, with your email subscribed to `hp-ops`:
 
 That checks the whole route: metric, alarm, topic policy, subscription.
 
-**Expected plan, first time:** 11 to add (9 error alarms, `hp-workflow-failed`,
+**Expected plan, first time:** 12 to add (10 error alarms, `hp-workflow-failed`,
 `hp-raw-events-stuck`). Once those exist, adding a Lambda is 1 to add.
 
-**Cost:** 12 alarm metrics (`hp-workflow-failed` watches 2). The free tier
-covers 10 per account, and the dead-letter alarm is already 1, so about $0.30
+**Cost:** 13 alarm metrics (`hp-workflow-failed` watches 2). The free tier
+covers 10 per account, and the dead-letter alarm is already 1, so about $0.40
 a month.
 
 **Teardown:** Terraform deletes the alarms. Nothing here holds data.

@@ -86,6 +86,7 @@ infra/live/hub/monitoring/ Day 7-10: health alarms: every Lambda's errors, faile
 infra/live/hub/k3s/        Day 4: the cluster, and release.zip (chart + image tags) that the server installs, and the hub's $60 kill switch; start/stop and access in its README (@Sair117)
 infra/modules/kill-switch/ Day 3: budget hp-kill-switch that stops an account's instances at its limit; called from the stacks that own them (@Sair117)
 infra/modules/ops-topic/   Day 3: SNS topic hp-ops, where platform alerts go; emails subscribed in the console (@Sair117)
+infra/live/hub/summarize/  Day 10: hp-summarize and its EventBridge rule on hp-workflow's successes: display-only AI summaries (Nova 2 Lite) (@Sair117)
 infra/live/hub/workflow/   Day 5-7: the analysis Lambdas (hp-attack-rules, hp-scorer, hp-reputation, hp-decide) and the Step Functions workflow hp-workflow (@ArhamKhalid1)
 services/attack-rules/     Day 5: ATT&CK rules, unmatched-command counting, coverage; with tests
 services/scorer/           Day 6: session and attacker scores, saved to hp-sessions and hp-attackers; with tests
@@ -93,6 +94,7 @@ services/api/              Day 6-7: hp-api, the read-only FastAPI that Grafana r
 services/reputation/       Day 5: AbuseIPDB reputation (7-day cache, daily blacklist, "unknown" when out of quota); with tests
 services/decide/           Day 7: the workflow's last step: enriched record to S3, blocklist, alert request; with tests
 services/alerter/          Day 7: hp-alerter: checks the alert request, once per IP per 24 h, defangs, emails hp-attack-alerts; with tests (@Sair117)
+services/summarize/        Day 10: hp-summarize: one Bedrock call per analysed session, no IPs or raw logs in, tidied text out, saved as ai_summary; with tests (@Sair117)
 services/grafana/          Day 9: hp-grafana image: Grafana 13.4 (distroless) + Infinity, the hp-api datasource and 3 dashboards; with tests (@Sair117)
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
 scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)

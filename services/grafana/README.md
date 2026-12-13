@@ -23,7 +23,7 @@ hidden: the **Last N days** (or **Day**) selector sets the window.
 | Dashboard | Panels | Endpoints |
 |---|---|---|
 | **Honeypot: overview** (the home page) | Totals; sensor health (red after 15 minutes without an event); world map by country; sessions by sensor; sessions per day, stacked by sensor; top ATT&CK techniques | `/stats` |
-| **Honeypot: sessions** | One day's analysed sessions and its newest 200 sessions; one session's summary, techniques with their evidence, and events. Click a session ID to open it | `/stats` (the list of days), `/sessions`, `/sessions/{id}` |
+| **Honeypot: sessions** | One day's analysed sessions and its newest 200 sessions; one session's AI summary (labelled "AI-generated, may be wrong"), summary, techniques with their evidence, and events. Click a session ID to open it | `/stats` (the list of days), `/sessions`, `/sessions/{id}` |
 | **Honeypot: response** | The active blocklist (reason, added, expires); top attackers; rule coverage; the commands no rule matched | `/blocklist`, `/stats`, `/unmatched` |
 
 ## Security
@@ -36,8 +36,9 @@ hidden: the **Last N days** (or **Day**) selector sets the window.
   `$HP_API_URL`, and the dashboards call relative paths under it. Infinity
   refuses anything else, including tricks like `@other-host/`, and the
   network policy blocks the rest. Tested on a network with no internet.
-- **Attacker text is plain text.** Commands, usernames and SSH client strings
-  show in table cells, which escape HTML; no panel renders HTML or markdown,
+- **Attacker text is plain text.** Commands, usernames, SSH client strings
+  and the AI summaries (written from attacker text) show in table cells,
+  which escape HTML; no panel renders HTML or markdown,
   and the only links open our own session view by session ID. The tests
   check both.
 - **Nothing is fetched at run time.** No plugin installs (from the UI or at
