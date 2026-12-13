@@ -1,5 +1,9 @@
 # LAPTOP TEST ONLY: the same tail input as fluent-bit.yaml, printed to stdout
 # instead of sent to S3. Keep the tail options in step with fluent-bit.yaml.
+# The heartbeat (a dummy input and its own s3 output) is left out on purpose:
+# it only exists to be written to S3, and a heartbeat line here would break the
+# README's "every line prints: log" check. See "Heartbeat test" in
+# sensor/README.md.
 
 service:
   flush: 1
