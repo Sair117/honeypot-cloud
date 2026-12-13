@@ -38,6 +38,7 @@ grafana:
     tag: "" # tree-<hash>; required while grafana.enabled
   # Reached only through an SSM port-forward to a node (the nodes take no
   # inbound traffic from the internet): http://localhost:<local port>.
+  # infra/live/hub/k3s/tunnel.tf forwards to this port: change both together.
   nodePort: 30300
   resources:
     requests:

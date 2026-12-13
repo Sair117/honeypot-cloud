@@ -49,17 +49,26 @@ internet.
   `aws ssm start-session --target <instance id> --region us-east-1`.
 - **kubectl** (on the server): `sudo k3s kubectl get nodes`,
   `sudo k3s kubectl -n honeypot get pods`.
-- **Grafana** (from your laptop; either node works):
+- **Grafana** (from your laptop): `scripts/grafana.sh --profile <profile>`
+  (or `scripts\grafana.ps1`) starts the nodes if needed, opens the tunnel and
+  the browser ([`scripts/README.md`](../../../../scripts/README.md#grafana-for-the-team)).
+  By hand, with either node:
 
   ```sh
   aws ssm start-session --target <a node's instance id> --region us-east-1 \
-    --document-name AWS-StartPortForwardingSession \
-    --parameters portNumber=30300,localPortNumber=3000
+    --document-name hp-grafana-tunnel --parameters localPortNumber=3000
   ```
 
-  Open http://localhost:3000 and sign in as `admin`. The password (on the
-  server):
+  Then open http://localhost:3000. Visitors see every dashboard as
+  read-only Viewers without logging in. To change anything, sign in as
+  `admin`. The password (on the server):
   `sudo k3s kubectl -n honeypot get secret hp-grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d`
+
+  **`hp-grafana-tunnel`** (`tunnel.tf`) forwards only to Grafana's NodePort,
+  30300; the caller can't pick another port. It's the only document `hp-team`
+  may start a session with (`bootstrap/hub/hp_team.tf`), so teammates get
+  Grafana and no shell. Admins can still use `AWS-StartPortForwardingSession`
+  or a shell.
 
 ## How a deploy reaches it
 

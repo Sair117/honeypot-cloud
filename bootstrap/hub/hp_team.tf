@@ -5,8 +5,9 @@
 # use it, and nobody has a password or access key for A that could leak.
 #
 # What the role can do: look at everything (logs, DynamoDB items, S3 objects,
-# Lambda config) and run `terraform plan`. It cannot change anything. Changes
-# to the hub go through a PR and CI (gha-apply, Day 2-3).
+# Lambda config) and run `terraform plan`. It cannot change anything, except
+# start and stop the two k3s nodes and open the Grafana tunnel (see the end of
+# this file). Changes to the hub go through a PR and CI (gha-apply, Day 2-3).
 
 locals {
   teammate_account_ids = values(var.teammate_account_ids)
@@ -135,4 +136,78 @@ resource "aws_iam_role_policy" "hp_team_no_secrets" {
   name   = "no-secrets"
   role   = aws_iam_role.hp_team.id
   policy = data.aws_iam_policy_document.hp_team_no_secrets.json
+}
+
+# Grafana for the team: start and stop the k3s nodes, and open the Grafana
+# tunnel to them (scripts/grafana.sh and grafana.ps1). Nothing else on the
+# cluster: no shell, no other port, no other instance.
+#
+# - Only instances the k3s stack tags as its own: the two nodes.
+# - Sessions only with hp-grafana-tunnel (infra/live/hub/k3s/tunnel.tf), which
+#   forwards to Grafana's NodePort and no other port. SessionDocumentAccessCheck
+#   makes a session that names no document need the default shell document,
+#   which this role doesn't get.
+# - Grafana itself lets visitors in as read-only Viewers
+#   (services/grafana/grafana.ini).
+locals {
+  k3s_stack_tag = "infra/live/hub/k3s"
+}
+
+data "aws_iam_policy_document" "hp_team_grafana" {
+  statement {
+    sid       = "StartStopK3sNodes"
+    actions   = ["ec2:StartInstances", "ec2:StopInstances"]
+    resources = ["arn:aws:ec2:us-east-1:${var.hub_account_id}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Stack"
+      values   = [local.k3s_stack_tag]
+    }
+  }
+
+  statement {
+    sid       = "TunnelToK3sNodes"
+    actions   = ["ssm:StartSession"]
+    resources = ["arn:aws:ec2:us-east-1:${var.hub_account_id}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:resourceTag/Stack"
+      values   = [local.k3s_stack_tag]
+    }
+
+    condition {
+      test     = "BoolIfExists"
+      variable = "ssm:SessionDocumentAccessCheck"
+      values   = ["true"]
+    }
+  }
+
+  statement {
+    sid       = "GrafanaTunnelOnly"
+    actions   = ["ssm:StartSession"]
+    resources = ["arn:aws:ssm:us-east-1:${var.hub_account_id}:document/hp-grafana-tunnel"]
+  }
+
+  # Use, end or reconnect only the sessions this person started: Session
+  # Manager tags each session with its starter's aws:userid (AWS's example
+  # for role sessions). OpenDataChannel carries the tunnel's traffic.
+  statement {
+    sid       = "OwnSessions"
+    actions   = ["ssm:TerminateSession", "ssm:ResumeSession", "ssmmessages:OpenDataChannel"]
+    resources = ["arn:aws:ssm:us-east-1:${var.hub_account_id}:session/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:resourceTag/aws:ssmmessages:session-id"
+      values   = ["$${aws:userid}"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "hp_team_grafana" {
+  name   = "grafana-access"
+  role   = aws_iam_role.hp_team.id
+  policy = data.aws_iam_policy_document.hp_team_grafana.json
 }

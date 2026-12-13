@@ -123,7 +123,10 @@ def test_datasource_reaches_only_hp_api():
 def test_settings_stay_locked_down():
     ini = configparser.ConfigParser(interpolation=None)
     ini.read(ROOT / "grafana.ini")
-    assert ini["auth.anonymous"]["enabled"] == "false"
+    # Anonymous visitors are read-only Viewers (the tunnel is the gate).
+    assert ini["auth.anonymous"]["enabled"] == "true"
+    assert ini["auth.anonymous"]["org_role"] == "Viewer"
+    assert ini["auth.anonymous"]["org_name"] == "Main Org."
     assert ini["users"]["allow_sign_up"] == "false"
     assert (
         ini["security"]["admin_password"] == "$__file{/etc/hp-grafana/admin-password}"
