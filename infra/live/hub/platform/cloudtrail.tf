@@ -26,7 +26,6 @@ resource "aws_s3_bucket" "cloudtrail" {
   #checkov:skip=CKV_AWS_18:Access logs need a second bucket; CloudTrail itself is the access record, and every file is a versioned object
   #checkov:skip=CKV_AWS_144:Cross-region replication doubles storage cost; the logs only need to outlive the project
   #checkov:skip=CKV_AWS_145:SSE-S3 is enough; customer-managed KMS keys are on the never-use list (plan.md, cost guardrails)
-  #checkov:skip=CKV2_AWS_62:Nothing reads new files yet; the trail watcher arrives with the alarms (ADR-0006)
 
   # The audit record can't be re-collected.
   # (conventions.md: prevent_destroy on data we can't recreate. Teardown
