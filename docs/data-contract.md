@@ -475,7 +475,10 @@ Base path `/`; JSON unless noted. Only reachable inside the cluster or through
 the SSM port-forward. **Never public.**
 
 **List endpoints** take `limit` (default 50, max 200) and `cursor`, and
-return `next_cursor`. Every response is cached for 60 s.
+return `next_cursor`. Every response is cached for 60 s, and requests that
+arrive together for the same thing share one read. `/stats` also keeps each
+day before yesterday for 15 minutes, so its counts for those days can be up to
+15 minutes old; today and yesterday are always current to the minute.
 
 | Endpoint | Returns |
 |---|---|
@@ -592,3 +595,8 @@ Each item shows the proposal and the owner. Tick it, or change it, in this PR.
 - [ ] **`/stats` source:** computed from `by-day` GSI queries (with a projection
   of only the fields it needs) plus a 60 s cache. If Day-3 volume makes that
   slow, we add counters instead. *(M3)*
+  - **2026-12-15:** at about 38,000 sessions in 7 days, the Overview took one
+    to two minutes to load. The cause was six panels each starting the same
+    read, not the queries themselves: now they share one read, and days
+    before yesterday are kept for 15 minutes. Counters are still the next
+    step if a single read gets slow.

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -468,6 +470,53 @@ def test_stats_reading_is_capped(db, client, monkeypatch):
     assert body["totals"]["sessions"] == 2 and body["truncated"] is True
 
 
+def test_stats_keep_days_before_yesterday_for_15_minutes(db, client, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(cache.time, "monotonic", lambda: clock[0])
+    _put(db, "hp-sessions", _session(1, day="2026-12-02"), _session(2))
+    assert client.get("/stats?days=7").json()["totals"]["sessions"] == 2
+
+    _put(
+        db,
+        "hp-sessions",
+        _session(3, day="2026-12-02"),  # settled: kept for 15 minutes
+        _session(4, day="2026-12-04"),  # yesterday: read again every time
+        _session(5),  # today
+    )
+    clock[0] += 61
+    body = client.get("/stats?days=7").json()
+    assert body["totals"]["sessions"] == 4
+    assert {"day": "2026-12-02", "sensor": "euw1", "sessions": 1} in body["by_day"]
+
+    clock[0] += 15 * 60
+    assert client.get("/stats?days=7").json()["totals"]["sessions"] == 5
+
+
+def test_stats_cap_holds_with_kept_days(db, client, monkeypatch):
+    monkeypatch.setattr(data, "MAX_STATS_SESSIONS", 3)
+    _put(
+        db,
+        "hp-sessions",
+        *[_session(n, day="2026-12-01") for n in (1, 2)],
+        *[_session(n, day="2026-12-02") for n in (3, 4)],
+    )
+    body = client.get("/stats?days=7").json()
+    assert body["totals"]["sessions"] == 3 and body["truncated"] is True
+
+
+def test_stats_parts_add_up_like_one_pass():
+    sessions = [
+        _session(1, gated=True, analysis={"techniques": TECHNIQUES}),
+        _session(2, sensor="use1", day="2026-12-04", geo={"country": "CN"}),
+        _session(3, sensor="use1", src_ip="203.0.113.1", downloads_count=2),
+    ]
+    window = ["2026-12-04", TODAY]
+    one_pass = main.stats.summarize(sessions, window, main.SENSORS, NOW)
+    parts = [main.stats.day_part(sessions[:1]), main.stats.day_part(sessions[1:])]
+    assert main.stats.combine(parts, window, main.SENSORS, NOW) == one_pass
+    assert one_pass["totals"]["unique_ips"] == 2  # counted once across parts
+
+
 @pytest.mark.parametrize("days", [0, 31, -1])
 def test_stats_window_is_bounded(client, days):
     assert client.get(f"/stats?days={days}").status_code == 422
@@ -592,6 +641,45 @@ def test_responses_are_cached_for_60_seconds(db, client, monkeypatch):
     assert len(client.get("/sessions").json()["items"]) == 1  # still cached
     clock[0] += 2
     assert len(client.get("/sessions").json()["items"]) == 2  # refreshed
+
+
+def test_requests_together_share_one_read():
+    cache.clear()
+    reads = []
+    started, release = threading.Event(), threading.Event()
+
+    def slow_read():
+        reads.append(1)
+        started.set()
+        release.wait(5)
+        return "value"
+
+    with ThreadPoolExecutor(6) as pool:
+        first = pool.submit(cache.get_or_compute, ("shared",), slow_read)
+        assert started.wait(5)
+        others = [
+            pool.submit(cache.get_or_compute, ("shared",), slow_read) for _ in range(5)
+        ]
+        release.set()
+        results = [f.result(5) for f in [first, *others]]
+    assert results == ["value"] * 6 and len(reads) == 1
+    cache.clear()
+
+
+def test_a_failed_read_is_not_kept_or_shared():
+    cache.clear()
+    attempts = []
+
+    def flaky():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("DynamoDB is down")
+        return "ok"
+
+    with pytest.raises(RuntimeError):
+        cache.get_or_compute(("flaky",), flaky)
+    assert cache.get_or_compute(("flaky",), flaky) == "ok"  # read again
+    cache.clear()
 
 
 def test_the_cache_stays_bounded(monkeypatch):

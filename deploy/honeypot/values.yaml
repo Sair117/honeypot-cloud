@@ -28,7 +28,9 @@ api:
       cpu: 50m
       memory: 128Mi
     limits:
-      cpu: 500m
+      # A full core: /stats reads every session of its window, and boto3
+      # spends most of that time in Python turning DynamoDB JSON into dicts.
+      cpu: "1"
       memory: 256Mi
 
 grafana:

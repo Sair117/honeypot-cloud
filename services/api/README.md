@@ -30,6 +30,10 @@ follows what it returns, not the table's size, and every page loop has a cap.
 
 **Cache:** every response is kept for 60 s (in memory, at most 512), so a
 dashboard refreshing every few seconds still costs one read a minute.
+Requests that arrive together for the same key share one read: the
+Overview's six panels all ask for `/stats` at once, and used to start six
+copies of it. `/stats` also keeps each day before yesterday for 15 minutes
+(`SETTLED_DAY_SECONDS`), so a refresh reads only today and yesterday again.
 
 `sensor_health` in `/stats` comes from each sensor's newest session, and lists
 every sensor in `SENSORS` even with no sessions, so a silent one shows up.
