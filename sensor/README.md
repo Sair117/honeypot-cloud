@@ -53,9 +53,11 @@ output). A sensor can go over 15 minutes without an attack many times a day,
 so the logs can't tell a quiet night from a stopped Fluent Bit; the heartbeat
 can. It isn't a log: the key doesn't end in `.jsonl.gz`, so the bucket's
 notification and the parser ignore it
-([data contract](../docs/data-contract.md) section 3). The hub's alarm fires if
-its modified time is more than 15 minutes old (plan.md, Done means 7). That
-alarm is built in the hub by @Sair117, not here.
+([data contract](../docs/data-contract.md) section 3). The hub's alarm,
+`hp-sensor-<sensor>-heartbeat`, fires when no heartbeat has arrived for 10
+minutes, within Done means 7's 15 (plan.md). It lives in the hub
+([`hub/monitoring`](../infra/live/hub/monitoring/README.md#the-heartbeat-alarms)),
+not here.
 
 On Day 3, Fluent Bit runs with **host networking** and uses the instance
 role through IMDS. IMDS hop limit 1 blocks containers on the Docker bridge,

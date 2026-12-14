@@ -1,6 +1,6 @@
 # The hub's health alarms (plan.md, "Security controls", Detection): every
 # Lambda's errors, failed workflow runs, and a parser that stopped draining
-# its queue. They tell the hub's hp-ops topic (infra/live/hub/alerts,
+# its queue. Each sensor's heartbeat alarm is in heartbeat.tf. They tell the hub's hp-ops topic (infra/live/hub/alerts,
 # ADR-0006), which emails whoever subscribed. The dead-letter queue's alarm
 # stays next to its queue, in infra/live/hub/ingestion.
 #
