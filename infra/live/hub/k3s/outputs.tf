@@ -17,3 +17,8 @@ output "join_token_parameter" {
   description = "Where the server publishes the join token (not managed by Terraform: delete it at teardown)."
   value       = module.cluster.join_token_parameter
 }
+
+output "grafana_tunnel_document" {
+  description = "The Session Manager document that forwards a local port to Grafana (NodePort 30300) and nothing else; hp-team may use only this one."
+  value       = aws_ssm_document.grafana_tunnel.name
+}

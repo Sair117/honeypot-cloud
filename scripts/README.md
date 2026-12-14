@@ -1,9 +1,11 @@
 # scripts
 
-Test input for the pipeline. Owner: Member 1 (@mr-kraken2411).
+Test input for the pipeline (owner: Member 1, @mr-kraken2411), and the
+Grafana launcher (Member 3, @Sair117).
 
 | Script | What it does |
 |---|---|
+| `grafana.sh`, `grafana.ps1` | Opens Grafana from your laptop: starts the k3s nodes if they're stopped, opens the Session Manager tunnel, opens the browser ([below](#grafana-for-the-team)) |
 | `synthetic_attack.py` | Writes made-up attack sessions as raw log objects, with the S3 messages and the expected results |
 | `replay.py` | Points the parser at raw log objects again, by sending the S3 event message for each key |
 | `rawlog.py` | The shared format: keys, `{"log": ...}` lines, the S3 message ([data contract](../docs/data-contract.md) section 3) |
@@ -200,3 +202,49 @@ data. The parser takes the sensor from the key, so they count as that sensor's.
   bucket's lifecycle; sensors can't delete). `hp-events` items expire after 30
   days. Items in `hp-sessions`, `hp-attackers` and `hp-unmatched` stay until
   someone with write access deletes them, or until teardown.
+
+## Grafana for the team
+
+One command opens the honeypot's Grafana in your browser, read-only, with no
+login. It works for admins and for teammates through `hp-team`.
+
+**Once, on your laptop:**
+1. AWS CLI v2 and the
+   [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+   (`session-manager-plugin` must run from a terminal).
+2. The `hp-hub` profile from
+   [`bootstrap/hub/README.md`](../bootstrap/hub/README.md#teammates-getting-into-the-hub),
+   and `aws sts get-caller-identity --profile hp-hub` showing
+   `assumed-role/hp-team/...`.
+
+**Each time** (sign in with `aws login` first if your session expired):
+
+```powershell
+scripts\grafana.ps1 -AwsProfile hp-hub          # Windows PowerShell
+```
+
+```sh
+scripts/grafana.sh --profile hp-hub              # Linux, macOS, Git Bash
+```
+
+What it does:
+1. Finds `hp-k3s-server` and `hp-k3s-agent` and starts any that are stopped.
+   Grafana is usually up about 4 minutes after a start.
+2. Waits until Session Manager reaches the server.
+3. Opens the tunnel `hp-grafana-tunnel`: http://localhost:3000 on your
+   laptop reaches Grafana's NodePort on the server, and nothing else.
+4. Opens the browser once Grafana answers. **Ctrl+C** closes the tunnel.
+
+Options: `--port 3001` / `-Port 3001` if 3000 is taken, and
+`--stop` / `-Stop` to stop both nodes. The nodes stop themselves 6 hours after
+they boot anyway, but stop them when the team is done: they cost about $0.05
+an hour together.
+
+**If it fails:** `AccessDenied` on `StartSession` means your profile isn't
+`hp-team` (or the bootstrap change isn't applied yet). "Grafana didn't
+answer" after a fresh start: wait a minute and run it again; then see
+[`infra/live/hub/k3s/README.md`](../infra/live/hub/k3s/README.md).
+
+Not tested by CI. Both scripts were run against a stand-in `aws` command
+(every call and the fallback checked), shellcheck is clean, and the
+PowerShell one parses and ran in PowerShell 7.

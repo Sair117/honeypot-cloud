@@ -63,6 +63,20 @@ region         = us-east-1
 Then run `aws sts get-caller-identity --profile hp-hub`. It should show
 `assumed-role/hp-team/...`.
 
+**What `hp-team` can do:** read everything in the hub (except the `/hp/`
+secrets) and run `terraform plan`. Since 2026-12-13 it can also open Grafana
+(`hp_team.tf`, policy `grafana-access`):
+- start and stop the two k3s nodes (only instances tagged
+  `Stack = infra/live/hub/k3s`);
+- start a Session Manager session to them **only** with `hp-grafana-tunnel`,
+  which forwards a local port to Grafana and nothing else: no shell, no
+  other port;
+- end or reconnect only the sessions it started.
+
+The one command is `scripts/grafana.sh --profile hp-hub` (or
+`scripts\grafana.ps1 -AwsProfile hp-hub`); see
+[`scripts/README.md`](../../scripts/README.md#grafana-for-the-team).
+
 ## Adding a teammate
 
 Add their account ID to `teammate_account_ids` in `accounts.secret.auto.tfvars`,

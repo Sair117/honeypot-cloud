@@ -61,7 +61,7 @@ through an approval-gated CI/CD pipeline.
 ## Layout at a glance
 
 ```
-bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC + CI roles. Applied by @Sair117 only.
+bootstrap/hub/             Done (Days 1-2): state bucket, hp-team, GitHub OIDC + CI roles; Day 10: hp-team may open Grafana. Applied by @Sair117 only.
 bootstrap/member-account/  Day 2: hp-plan + hp-deploy, applied once by each spoke owner in their own account.
 docs/                      Plan, open questions, conventions, ADRs
 sensor/                    Day 2: Cowrie + Fluent Bit images, hardened configs, persona templates (see sensor/README.md)
@@ -82,6 +82,8 @@ infra/modules/sensor/      Day 3: one sensor (VPC, SG, EIP, role, EC2, boot scri
 infra/modules/ssm-default-host/ Day 3: SSM Default Host Management for one account (@Sair117)
 infra/modules/account-trail/ Day 3: one account's CloudTrail trail (hp-trail), delivering to the hub bucket (@Sair117)
 infra/modules/k3s-cluster/ Day 4: the hub's 2 k3s nodes (VPC, roles, boot and deploy script); ADR-0007 (@Sair117)
+infra/live/hub/monitoring/ Day 7-10: health alarms: every Lambda's errors, failed workflow runs, a stuck parser queue; to hp-ops (@Sair117)
+infra/live/hub/k3s/        Day 4: the cluster, and release.zip (chart + image tags) that the server installs, and the hub's $60 kill switch; Day 10: hp-grafana-tunnel; start/stop and access in its README (@Sair117)
 infra/live/hub/monitoring/ Day 7-10: health alarms: every Lambda's errors, failed workflow runs, a stuck parser queue, each sensor's heartbeat; to hp-ops (@Sair117)
 infra/live/hub/k3s/        Day 4: the cluster, and release.zip (chart + image tags) that the server installs, and the hub's $60 kill switch; start/stop and access in its README (@Sair117)
 infra/modules/kill-switch/ Day 3: budget hp-kill-switch that stops an account's instances at its limit; called from the stacks that own them (@Sair117)
@@ -98,7 +100,7 @@ services/summarize/        Day 10: hp-summarize: one Bedrock call per analysed s
 services/trail-watcher/    Day 10: hp-trail-watcher: reads every account's CloudTrail files, emails hp-ops about root use, risky sign-ins, new IAM users or keys, trail or budget changes, unused regions; with tests (@Sair117)
 services/grafana/          Day 9: hp-grafana image: Grafana 13.4 (distroless) + Infinity, the hp-api datasource and 3 dashboards; with tests (@Sair117)
 deploy/                    Day 6: Helm chart for k3s (hp-api + hp-grafana, network policies, Pod Security restricted); see deploy/README.md (@Sair117)
-scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411; see scripts/README.md)
+scripts/                   Day 4: log replay and synthetic-attack scripts (@mr-kraken2411); Day 10: grafana.sh/.ps1, Grafana in one command (@Sair117); see scripts/README.md
 infra/live/hub/parser/     Day 6: Lambda hp-parser and its trigger on hp-raw-events, + hp-sweeper every 10 minutes (@mr-kraken2411)
 services/parser/           Day 6: raw logs -> hp-events and hp-sessions, the gate, the workflow start, + the stale-session sweeper; with tests
 ```

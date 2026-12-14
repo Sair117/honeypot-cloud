@@ -1,7 +1,7 @@
 {{- if .Values.grafana.enabled }}
 # hp-grafana (services/grafana): our Grafana image with the Infinity plugin,
 # the hp-api datasource and the dashboards built in. Its settings
-# (anonymous access off, no update checks, plugin path) are in the image;
+# (read-only anonymous Viewers, no update checks, plugin path) are in the image;
 # this only wires it to the cluster.
 #
 # The admin password is made here, once: generated at the first install and

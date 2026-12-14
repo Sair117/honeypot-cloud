@@ -28,10 +28,16 @@ hidden: the **Last N days** (or **Day**) selector sets the window.
 
 ## Security
 
-- **Login required.** No anonymous access and no sign-up. The only user is
-  `admin`; its password is the chart's Secret `hp-grafana-admin`, which
-  Grafana reads from a file (`$__file{...}` in `grafana.ini`). Everyone
-  reaches Grafana through an SSM tunnel (`deploy/README.md`).
+- **Read-only without a login; changes need `admin`.** Visitors see the
+  dashboards as anonymous **Viewers**: no editing, no Explore, no admin
+  pages, and no sign-up. The only way in is a Session Manager tunnel that
+  only the hub's admins and `hp-team` can open (`hp-grafana-tunnel`,
+  [`infra/live/hub/k3s`](../../infra/live/hub/k3s/README.md#using-it)), so a
+  visitor is always one of the team. The only user is `admin`; its password
+  is the chart's Secret `hp-grafana-admin`, which Grafana reads from a file
+  (`$__file{...}` in `grafana.ini`). Until 2026-12-13 every visitor logged
+  in; that changed so teammates can open it with one command
+  (`scripts/grafana.sh`).
 - **It reaches `hp-api` only.** The datasource's `allowedHosts` is
   `$HP_API_URL`, and the dashboards call relative paths under it. Infinity
   refuses anything else, including tricks like `@other-host/`, and the
