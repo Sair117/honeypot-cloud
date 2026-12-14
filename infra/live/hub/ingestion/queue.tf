@@ -139,6 +139,13 @@ resource "aws_sqs_queue_policy" "raw_events_dlq" {
 resource "aws_s3_bucket_notification" "raw" {
   bucket = aws_s3_bucket.raw.id
 
+  # Every object event also goes to the hub's default EventBridge bus. Only
+  # the sensor heartbeat alarms use it (infra/live/hub/monitoring,
+  # heartbeat.tf): one rule per sensor matches raw/<sensor>/heartbeat. S3
+  # events on EventBridge cost about $1 per million; this bucket makes about
+  # 300,000 a month, mostly heartbeats and their expiry.
+  eventbridge = true
+
   queue {
     id            = "raw-events"
     queue_arn     = aws_sqs_queue.raw_events.arn

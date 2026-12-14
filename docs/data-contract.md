@@ -86,7 +86,8 @@ raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz
   minute: `raw/<sensor>/heartbeat`, with a record like
   `{"date": "<UTC time>", "heartbeat": "<sensor>"}`. It isn't a log: the key has
   no `.jsonl.gz`, so there's no queue message and the parser never sees it. The
-  hub's alarm fires if its modified time is more than 15 minutes old. Anything
+  hub's alarm (`hp-sensor-<sensor>-heartbeat`, `hub/monitoring`) fires when
+  no heartbeat has arrived for 10 minutes, so within Done means 7's 15. Anything
   that lists `raw/` must skip it: Day 9's Glue table reads only
   `raw/<sensor>/<day>/` (what partition projection already does).
 

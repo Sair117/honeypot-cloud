@@ -7,7 +7,7 @@ every stack under `infra/live/`.
 | Resource | What it does |
 |---|---|
 | `hp-raw-logs-<suffix>` bucket | Fluent Bit on each sensor uploads raw Cowrie lines to `raw/<sensor>/<YYYY-MM-DD>/<HHMMSS>-<uuid>.jsonl.gz` ([data contract](../../../../docs/data-contract.md) section 3) |
-| Bucket notification | Each new object under `raw/` ending `.jsonl.gz` sends one message to the queue |
+| Bucket notification | Each new object under `raw/` ending `.jsonl.gz` sends one message to the queue. Every object event also goes to the hub's EventBridge bus, for the sensor heartbeat alarms |
 | `hp-raw-events` SQS queue | Holds those messages for the parser ([`hub/parser`](../parser/README.md)) |
 | `hp-raw-events-dlq` SQS queue | Messages the parser failed on 5 times |
 | `hp-raw-events-dlq-depth` alarm | Fires when the dead-letter queue holds anything, and tells the hub's `hp-ops` topic (see below) |
@@ -44,6 +44,15 @@ itself. Don't widen the filter.
 
 A bucket has **one** notification configuration, and
 `aws_s3_bucket_notification.raw` owns it: add any new notification there.
+
+**EventBridge too.** The same resource sends every object event in the
+bucket to the hub's default EventBridge bus (`eventbridge = true`). Only the
+sensor heartbeat alarms read them: one rule per sensor in
+[`hub/monitoring`](../monitoring/README.md#the-heartbeat-alarms) matches
+`raw/<sensor>/heartbeat`. Nothing on EventBridge starts the parser, so the
+filter above still decides what it parses. Cost: about $1 per million
+events, and the bucket makes about 300,000 a month (mostly heartbeats and
+their expiry), so about $0.30.
 
 | Setting | `hp-raw-events` | `hp-raw-events-dlq` |
 |---|---|---|
