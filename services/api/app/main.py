@@ -2,7 +2,8 @@
 
 Runs on k3s in the hub and is never public: reachable only inside the
 cluster, or through an SSM port-forward. It only reads DynamoDB, with the
-node's role, and every response is cached for 60 s (cache.py).
+node's role, and every response is cached for 60 s (cache.py); /stats also
+keeps each day before yesterday for 15 minutes.
 
 Attacker text (commands, patterns, evidence) is returned as JSON strings
 and must only ever be shown as plain text (conventions.md).
@@ -30,6 +31,12 @@ log = logging.getLogger("hp-api")
 SCHEMA_VERSION = 1
 SENSORS = [s for s in os.environ.get("SENSORS", "use1,euw1,aps1").split(",") if s]
 MAX_STATS_DAYS = 30
+# /stats keeps each day before yesterday for this long, so a refresh reads only
+# today and yesterday again. Yesterday stays fresh because a session belongs to
+# the day it started: one that runs past midnight is still being written, then
+# closed and analysed, after it. An older day changes only when a backlog
+# replay lands on it.
+SETTLED_DAY_SECONDS = 15 * 60
 
 SESSION_ID = r"^[a-z0-9]{2,8}-[0-9a-f]{1,32}$"
 DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -135,16 +142,22 @@ def get_stats(days: Annotated[int, Query(ge=1, le=MAX_STATS_DAYS)] = 7) -> dict:
         (now.date() - timedelta(days=n)).isoformat() for n in range(days - 1, -1, -1)
     ]
 
+    yesterday = (now.date() - timedelta(days=1)).isoformat()
+
     def compute() -> dict:
-        sessions: list[dict] = []
+        parts: list[dict] = []
+        read = 0
         truncated = False
         for day in window:
-            items, cut = data.day_sessions(day, data.MAX_STATS_SESSIONS - len(sessions))
-            sessions.extend(data.plain(items))
+            part, cut = _stats_day(
+                day, data.MAX_STATS_SESSIONS - read, settled=day < yesterday
+            )
+            parts.append(part)
+            read += part["sessions"]
             if cut:
                 truncated = True
                 break
-        result = stats.summarize(sessions, window, SENSORS, now)
+        result = stats.combine(parts, window, SENSORS, now)
         result["top_attackers"] = [
             {
                 "ip": item.get("ip"),
@@ -160,6 +173,29 @@ def get_stats(days: Annotated[int, Query(ge=1, le=MAX_STATS_DAYS)] = 7) -> dict:
         return result
 
     return cache.get_or_compute(("stats", days, window[-1]), compute)
+
+
+def _stats_day(day: str, budget: int, settled: bool) -> tuple[dict, bool]:
+    """One day's /stats part and whether the day was cut at `budget`.
+
+    A settled day (before yesterday) is read in full once and kept for
+    SETTLED_DAY_SECONDS. If it doesn't fit the window's remaining budget, it is
+    read again up to the budget, so the window's cap works as before.
+    """
+    if settled:
+        part, cut = cache.get_or_compute(
+            ("stats-day", day),
+            lambda: _read_stats_day(day, data.MAX_STATS_SESSIONS),
+            ttl=SETTLED_DAY_SECONDS,
+        )
+        if not cut and part["sessions"] <= budget:
+            return part, False
+    return _read_stats_day(day, budget)
+
+
+def _read_stats_day(day: str, budget: int) -> tuple[dict, bool]:
+    items, cut = data.day_sessions(day, budget)
+    return stats.day_part(data.plain(items)), cut
 
 
 @app.get("/blocklist", response_model=None)
