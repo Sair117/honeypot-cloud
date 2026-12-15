@@ -365,3 +365,20 @@ Status values: `open` · `answered` (waiting for the owners to agree) ·
   heartbeat (each sensor's `raw/<sensor>/heartbeat`, checked by the hub's alarm)
   tells us when Fluent Bit is down, so we'd know to look. Proposed by
   @Sair117 in the #48 review on 2026-12-11; @mr-kraken2411 agrees.
+
+## Q24. Do Athena and Glue matter to anyone else, and should `hp-decide` keep writing enriched records?
+
+- **Status:** open
+- **Owner:** @Sair117
+- **Context:** Member 1 dropped Athena and Glue (the old Day 9 task) on
+  2026-12-15: they had no functional use. Nothing reads them, and the dashboard
+  and API use DynamoDB. The core pipeline is unchanged. Does the final report,
+  the demo or Show steps, or any other member's part rely on Athena or Glue?
+  Also: the repo has no Athena or Glue Terraform, IAM or code, but `hp-decide`
+  (Member 2's workflow) still writes `enriched/<day>/<session_id>.json` into the
+  raw bucket, a prefix meant for Athena ([data contract section 6](data-contract.md#6-enriched-s3-records-workflow)).
+  Its comments in `infra/live/hub/workflow/decide.tf` and
+  `services/decide/handler.py` still say "for Athena". Keep writing the records
+  (an archive of analysed sessions, expiring with the bucket's 45 days) or stop
+  it? That's a code change for Member 2, so Member 1 hasn't touched it.
+- **Answer:**

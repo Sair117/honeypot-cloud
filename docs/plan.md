@@ -76,7 +76,9 @@ explain, and do attack patterns differ between geographic regions?
    top-10k blacklist is checked first; "unknown" when the quota runs out) and
    ATT&CK rule matching.
 8. **Score:** the session score, then the attacker score for that IP.
-9. **Save:** to DynamoDB for the API, and to the enriched S3 prefix for Athena.
+9. **Save:** to DynamoDB for the API, and to the enriched S3 prefix. That
+   prefix was meant for Athena, which was dropped on 2026-12-15 (see the key
+   decisions): nothing reads it today.
 10. **Decide:** if the attacker score is ≥ 70, the IP goes on the blocklist with
     a reason and a 7-day expiry, and the team gets at most one email per IP per
     24 h.
@@ -148,7 +150,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | 4 | S3 → SQS + DLQ |
 | 4 | Log-replay script and synthetic-attack script (unblocks Member 2) |
 | 6 | Parser Lambda: lines handled separately, one item per event, safe to run twice, geo, the gate, the stale-session sweeper |
-| 9 | Glue table with partition projection, saved Athena queries |
+| 9 | **Dropped on 2026-12-15 (Member 1):** Glue table with partition projection, saved Athena queries. No functional use: nothing reads them, and the dashboard and API use DynamoDB |
 
 ### Member 2: Threat Intelligence
 
@@ -204,7 +206,7 @@ The sensors go live by Day 3, so real data piles up while the pipeline is built.
 | Step Functions Standard, named after the session ID | Duplicate starts are ignored, and Wait states are free. Switch to Express if more than about 2,000 analysed sessions a day |
 | Email alerts only | SMS costs money and needs verified numbers on new accounts |
 | AI session summaries: Nova 2 Lite on Bedrock, after the workflow, display-only | Amazon's models need no Marketplace subscription (Claude does, and the Free plan can't), and Nova 2 Lite costs about $0.0006 a summary. A separate Lambda on the workflow's success event leaves the analysis untouched and can't slow or fail it. Only analysed sessions, from the analysis and counts, never the source IP or raw logs. Nothing scores, blocks or alerts on the output, so a prompt injection can only make one summary wrong |
-| Glue table with partition projection | No crawler to run or pay for |
+| ~~Glue table with partition projection~~ **Dropped on 2026-12-15**: no Glue or Athena | It was only an extra: nothing reads it, because the dashboard and API use DynamoDB (through `hp-api`), so it had no functional use. The core pipeline is unchanged |
 | No GuardDuty; alerts read from CloudTrail | The Free plan doesn't offer GuardDuty, and the Paid plan is on the never-use list ([ADR-0006](adr/0006-account-guardrails-on-the-free-plan.md)) |
 
 ## Security controls (owner, due day)
@@ -350,3 +352,4 @@ only launch free-tier-eligible instance types.
 | Day 10 (M3, 2026-12-13, Grafana for the team) | Teammates can open Grafana with one command (PR open), as decided on 12-11 for the demo. `scripts/grafana.sh` and `grafana.ps1` start the k3s nodes if they're stopped, wait for Session Manager, open the tunnel and the browser; `--stop` stops the nodes. New Session Manager document `hp-grafana-tunnel` (`infra/live/hub/k3s/tunnel.tf`) forwards a local port to Grafana's NodePort 30300 and to no other port. `hp-team` gets a `grafana-access` policy (`bootstrap/hub/hp_team.tf`): start and stop instances tagged `Stack = infra/live/hub/k3s`, start sessions to them only with that document (no shell), and use or end only its own sessions. Grafana now lets visitors in as read-only anonymous **Viewers** (`grafana.ini`; editing still needs `admin`), so the Security controls' Cluster line changed: the tunnel is the gate. To finish: merge, approve the deploy (k3s: the document; the new Grafana image), then @Sair117 applies `bootstrap/hub` from a laptop. Then each teammate runs the script once. Also on 12-13: AI summaries backfilled for the 54 analysed sessions (`hp-summarize` invoked by hand per session; 0 errors). |
 | Day 7 (M3, 2026-12-13, trail watcher) | ADR-0006's stand-in for GuardDuty (PR open). `services/trail-watcher` + `infra/live/hub/platform/trail_watcher.tf`: S3 invokes Lambda `hp-trail-watcher` for each new CloudTrail file from all three accounts (about 1,800 a day), and it emails `hp-ops` once per file with any of ADR-0006's events: root activity, a failed or MFA-less console sign-in, a new IAM user or access key, `hp-trail` stopped or changed, a budget or kill switch changed, a write outside us-east-1, eu-west-1 and ap-south-1. Skipped: AWS services acting on their own, and trail and budget changes by the approved deploy (`gha-apply`, `hp-deploy`; every sensor replacement updates its kill switch). Record text is one cleaned line per field, cut at 120 characters. `hub/monitoring` gets `hp-trail-watcher-errors`. Checked read-only against real files first: 88 of B's (317 records) matched nothing; the hub's history since 2026-11-29 matched one root sign-in. 38 pytest tests; local plan: `hub/platform` 7 to add. |
 | Day 7 (M3, 2026-12-13, heartbeat alarm) | Done means 7's alarm (PR open). `hub/ingestion`'s bucket notification now also sends every raw-bucket object event to the hub's EventBridge bus (`eventbridge = true`; @mr-kraken2411 agreed). In `hub/monitoring/heartbeat.tf`, rule `hp-heartbeat-<sensor>` matches `raw/<sensor>/heartbeat` (no target), and alarm `hp-sensor-<sensor>-heartbeat` fires when the rule has matched nothing in each of the last 10 minutes (EventBridge's `MatchedEvents`; missing data counts as missed), emailing `hp-ops` on firing and clearing. 10, not 15, because the count reaches CloudWatch a minute or two late and Done means 7 wants the alarm within 15 minutes; plan step 11, the data contract and the sensor README now say 10. A deploy that replaces a sensor fires it until the new one's first heartbeat (10 to 15 minutes). Cost about $0.60 a month (3 alarms, about 300,000 S3 events on EventBridge). Also: #55, #58 and #59 deployed on 2026-12-13 (15:42 to 15:48 UTC, in #59's run); all 3 sensors have written their heartbeat every minute since about 16:00. |
+| Day 9 (M1, 2026-12-15, Athena and Glue dropped) | Member 1 dropped Athena and Glue (the old Day 9 task: a Glue table with partition projection and saved Athena queries over the raw bucket). They had no functional use: nothing reads them, and the dashboard and API read DynamoDB through `hp-api`. The core pipeline is unchanged (sensors, heartbeat, queue and DLQ, parser, sweeper, alarms). Docs only: this plan, the data contract (sections 1, 3 and 6) and Q24. `hp-decide` still writes `enriched/<day>/<session_id>.json`; it just has no reader, and whether to keep writing it is Q24. |
