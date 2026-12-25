@@ -12,6 +12,10 @@
 #                     environment. Waits until a reviewer approves, then plans
 #                     and applies, as gha-apply. If the images weren't pushed,
 #                     stacks that run images are skipped; the rest deploy.
+#   Run workflow   -> action "apply": the same deploy again, by hand.
+#                  -> action "destroy" + confirm "destroy everything": the
+#                     teardown (`destroy`), behind the same approval. See
+#                     docs/runbooks/teardown.md.
 #
 # Logs in to AWS with OIDC, no stored keys (bootstrap/hub/github_oidc.tf,
 # ADR-0002, ADR-0003). gha-plan trusts only PR runs of this repo; gha-images
@@ -46,8 +50,19 @@ on:
       - ".trivyignore"
       - ".github/workflows/terraform.yml"
       - ".github/scripts/**"
-  # Re-run an apply by hand (still from main, still needs approval).
+  # Re-run an apply by hand, or tear everything down (still from main, still
+  # needs approval).
   workflow_dispatch:
+    inputs:
+      action:
+        description: "apply: deploy again. destroy: tear everything down (docs/runbooks/teardown.md)"
+        type: choice
+        options: [apply, destroy]
+        default: apply
+      confirm:
+        description: 'Destroy only: type "destroy everything"'
+        type: string
+        default: ""
 
 # Nothing by default; each job asks for only what it needs.
 permissions: {}
@@ -95,7 +110,7 @@ jobs:
 
   images-plan:
     name: images (find new)
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.action != 'destroy'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -227,7 +242,7 @@ jobs:
     # Runs even if they failed (stacks that run images are then skipped), so
     # one blocked image doesn't hold up every other deploy.
     needs: [images-plan, images-push]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.action != 'destroy' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # The job waits here until a reviewer approves the deployment.
@@ -242,30 +257,14 @@ jobs:
       group: terraform-apply
       cancel-in-progress: false
     steps:
-      - name: Refuse to run unless prod requires approval and allows only main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # GitHub creates a missing environment on first use, with no rules.
-          # gha-apply trusts any job in `prod`, so without this check a deleted
-          # or misconfigured environment would deploy with no one approving.
-          env_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod")"
-          reviewers="$(jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' <<<"$env_json")"
-          custom="$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<<"$env_json")"
-          branches=""
-          if [ "$custom" = true ]; then
-            branches="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod/deployment-branch-policies" \
-              --jq '[.branch_policies[].name] | sort | join(",")')"
-          fi
-          if [ "$reviewers" -lt 1 ] || [ "$branches" != main ]; then
-            echo "::error::The prod environment must require a reviewer and allow only the main branch (Settings > Environments > prod)."
-            exit 1
-          fi
-          echo "prod: approval required, main only."
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Refuse to run unless prod requires approval and allows only main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prod-guard.sh
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -317,3 +316,70 @@ jobs:
           TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
           TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
           TF_VAR_spoke_role_name: hp-deploy
+
+  # Teardown (docs/runbooks/teardown.md). Actions > terraform > Run workflow,
+  # on main, action "destroy", confirm "destroy everything"; anything else
+  # skips this job. Then the same gate as a deploy: a prod reviewer approves.
+  destroy:
+    name: destroy (teardown)
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      && inputs.action == 'destroy' && inputs.confirm == 'destroy everything'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks
+      actions: read # lets the guard read the environment's rules
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refuse to run unless prod requires approval and allows only main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prod-guard.sh
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Log in to AWS as gha-apply
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-apply
+          role-session-name: gha-destroy-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      # The sensor and k3s stacks declare var.image_tags, so destroy needs it too.
+      - name: Compute image tags
+        run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
+
+      - name: Destroy every stack, in teardown order
+        run: bash .github/scripts/terraform-stacks.sh destroy
+        env:
+          TF_VAR_hub_account_id: ${{ secrets.HUB_ACCOUNT_ID }}
+          TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+          TF_VAR_spoke_role_name: hp-deploy
+
+      # Only after every stack is gone: a sensor that still ran would need them.
+      - name: Delete the /hp/ parameters Terraform never managed
+        run: bash .github/scripts/teardown-leftovers.sh params
+        env:
+          SPOKE_B_ACCOUNT_ID: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          SPOKE_C_ACCOUNT_ID: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+
+      - name: Count what's left in each account
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/teardown-leftovers.sh inventory
+        env:
+          SPOKE_B_ACCOUNT_ID: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          SPOKE_C_ACCOUNT_ID: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
