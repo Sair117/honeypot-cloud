@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Refuses to go on unless the `prod` environment requires a reviewer and
-# allows only the main branch. Used by the apply and destroy jobs in
-# .github/workflows/terraform.yml.
+# allows only the main branch. Used by the apply job in terraform.yml and
+# the destroy job in teardown.yml (.github/workflows/).
 #
 # GitHub creates a missing environment on first use, with no rules. gha-apply
 # trusts any job in `prod`, so without this check a deleted or misconfigured

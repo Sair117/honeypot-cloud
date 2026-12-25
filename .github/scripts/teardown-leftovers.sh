@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Teardown helpers for the `destroy` job in .github/workflows/terraform.yml
+# Teardown helpers for .github/workflows/teardown.yml
 # (docs/runbooks/teardown.md).
 #
 #   teardown-leftovers.sh params     Deletes the /hp/ parameters Terraform never

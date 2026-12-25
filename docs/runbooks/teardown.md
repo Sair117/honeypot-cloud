@@ -16,7 +16,7 @@ owner removes `bootstrap/member-account`.
 
 ## 1. Merge the teardown PR
 
-It adds the `destroy` job to `.github/workflows/terraform.yml` and turns off
+It adds the `teardown` workflow (`.github/workflows/teardown.yml`) and turns off
 `prevent_destroy` on the three buckets that hold data (raw logs, CloudTrail,
 Terraform state), with `force_destroy` so destroy empties them.
 
@@ -26,9 +26,9 @@ the destroy job does the same step itself.
 
 ## 2. Run the destroy (hub owner)
 
-Actions → **terraform** → **Run workflow** → branch `main`, action
-**destroy**, confirm **`destroy everything`** (anything else skips the job) →
-approve the `prod` deployment.
+Actions → **teardown** → **Run workflow** → branch `main` → approve the
+`prod` deployment. The workflow takes no inputs: choosing it and approving it
+is the confirmation, so read the approval dialog before you approve.
 
 The job runs as `gha-apply` (spokes through `hp-deploy`):
 

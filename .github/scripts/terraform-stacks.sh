@@ -6,8 +6,8 @@
 #   terraform-stacks.sh apply   After merge, in the approval-gated `prod` job:
 #                               plan, then apply exactly that plan. Stops at
 #                               the first stack that fails.
-#   terraform-stacks.sh destroy Teardown only, in the approval-gated `destroy`
-#                               job: plan -destroy, then apply that plan, in
+#   terraform-stacks.sh destroy Teardown only, in the approval-gated
+#                               teardown.yml: plan -destroy, then apply it, in
 #                               DESTROY_ORDER. Stops at the first stack that
 #                               fails; a re-run skips stacks already empty
 #                               (docs/runbooks/teardown.md).
