@@ -6,9 +6,16 @@
 #   terraform-stacks.sh apply   After merge, in the approval-gated `prod` job:
 #                               plan, then apply exactly that plan. Stops at
 #                               the first stack that fails.
+#   terraform-stacks.sh destroy Teardown only, in the approval-gated
+#                               teardown.yml: plan -destroy, then apply it, in
+#                               DESTROY_ORDER. Stops at the first stack that
+#                               fails; a re-run skips stacks already empty
+#                               (docs/runbooks/teardown.md).
 #
 # Stacks run in alphabetical path order, so infra/live/hub/... runs before
 # infra/live/spoke-*/... (docs/conventions.md, "How changes reach AWS").
+# Destroy runs the other way round: a stack goes before the stacks whose
+# state or resources it reads.
 #
 # This repo is public, and so are its Actions logs. Terraform output can hold
 # account IDs, sensor IPs and settings we never publish. So this script never
@@ -27,9 +34,30 @@ set -euo pipefail
 
 mode="${1:-}"
 case "$mode" in
-  plan | apply) ;;
-  *) echo "usage: $0 plan|apply" >&2; exit 64 ;;
+  plan | apply | destroy) ;;
+  *) echo "usage: $0 plan|apply|destroy" >&2; exit 64 ;;
 esac
+
+# Teardown order (stack paths under $root). Readers of another stack's state
+# (terraform_remote_state) come before it: sensors before hub/ecr and
+# hub/ingestion, hub/parser before hub/geo, hub/workflow before hub/tables,
+# spoke platforms before hub/platform (their trails write to its bucket), and
+# hub/alerts last (everything emails hp-ops). Every stack must be listed.
+DESTROY_ORDER=(
+  spoke-c/sensors spoke-b/sensors
+  hub/summarize hub/monitoring hub/parser hub/workflow hub/k3s hub/geo
+  hub/ingestion hub/tables hub/ecr
+  spoke-c/platform spoke-b/platform hub/platform
+  hub/alerts
+)
+
+# Buckets that hold data and so have force_destroy: Terraform empties them on
+# destroy only if state already says force_destroy = true. A targeted apply
+# writes that into state first (no change in AWS).
+declare -A FORCE_DESTROY_TARGETS=(
+  [hub/ingestion]="aws_s3_bucket.raw"
+  [hub/platform]="aws_s3_bucket.cloudtrail"
+)
 
 root="${STACKS_ROOT:-infra/live}"
 summary="${SUMMARY_FILE:-terraform-summary.md}"
@@ -78,6 +106,16 @@ trap 'rm -f "$log"' EXIT
 
 mapfile -t stacks < <(find "$root" -name backend.tf -not -path '*/.terraform/*' -printf '%h\n' 2>/dev/null | sort -u)
 
+if [ "$mode" = destroy ]; then
+  ordered=()
+  for name in "${DESTROY_ORDER[@]}"; do ordered+=("$root/$name"); done
+  if [ "$(printf '%s\n' "${stacks[@]}" | sort)" != "$(printf '%s\n' "${ordered[@]}" | sort)" ]; then
+    echo "::error::DESTROY_ORDER doesn't list exactly the stacks under $root. Add the missing ones in a safe place."
+    exit 1
+  fi
+  stacks=("${ordered[@]}")
+fi
+
 if [ "$mode" = plan ] && [ "${#stacks[@]}" -gt 0 ]; then
   # Conventions: CI fails unformatted code. Prints file names only.
   if ! terraform fmt -check -recursive -no-color "$root" >"$log" 2>&1; then
@@ -106,12 +144,30 @@ for stack in "${stacks[@]}"; do
     print_log "$stack: init failed" "$log"
     rows+=("| \`$stack\` | ❌ \`init\` failed, see the [run log]($run_url) |")
     failed=1
-    if [ "$mode" = apply ]; then break; else continue; fi
+    if [ "$mode" != plan ]; then break; else continue; fi
+  fi
+
+  plan_args=()
+  if [ "$mode" = destroy ]; then
+    plan_args=(-destroy)
+    target="${FORCE_DESTROY_TARGETS[${stack#"$root"/}]:-}"
+    if [ -n "$target" ] && grep -qx "$target" < <(terraform -chdir="$stack" state list 2>/dev/null); then
+      if ! { terraform -chdir="$stack" plan -input=false -no-color -lock-timeout=5m \
+        -target="$target" -out=tfsync &&
+        terraform -chdir="$stack" apply -input=false -no-color -lock-timeout=5m tfsync; } >"$log" 2>&1; then
+        print_log "$stack: setting force_destroy on $target failed" "$log"
+        rows+=("| \`$stack\` | ❌ Setting \`force_destroy\` on \`$target\` failed, see the [run log]($run_url). Later stacks were skipped |")
+        rm -f "$stack/tfsync"
+        failed=1
+        break
+      fi
+      rm -f "$stack/tfsync"
+    fi
   fi
 
   set +e
   terraform -chdir="$stack" plan -input=false -no-color -lock-timeout=5m \
-    -detailed-exitcode -out=tfplan >"$log" 2>&1
+    "${plan_args[@]}" -detailed-exitcode -out=tfplan >"$log" 2>&1
   rc=$?
   set -e
 
@@ -119,7 +175,7 @@ for stack in "${stacks[@]}"; do
     print_log "$stack: plan failed" "$log"
     rows+=("| \`$stack\` | ❌ \`plan\` failed, see the [run log]($run_url) |")
     failed=1
-    if [ "$mode" = apply ]; then break; else continue; fi
+    if [ "$mode" != plan ]; then break; else continue; fi
   fi
 
   if [ "$rc" -eq 0 ]; then

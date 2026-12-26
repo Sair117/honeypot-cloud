@@ -13,6 +13,8 @@
 #                     and applies, as gha-apply. If the images weren't pushed,
 #                     stacks that run images are skipped; the rest deploy.
 #
+# The teardown is a separate workflow, teardown.yml (docs/runbooks/teardown.md).
+#
 # Logs in to AWS with OIDC, no stored keys (bootstrap/hub/github_oidc.tf,
 # ADR-0002, ADR-0003). gha-plan trusts only PR runs of this repo; gha-images
 # only jobs on main outside an environment; gha-apply only jobs in `prod`.
@@ -242,30 +244,14 @@ jobs:
       group: terraform-apply
       cancel-in-progress: false
     steps:
-      - name: Refuse to run unless prod requires approval and allows only main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # GitHub creates a missing environment on first use, with no rules.
-          # gha-apply trusts any job in `prod`, so without this check a deleted
-          # or misconfigured environment would deploy with no one approving.
-          env_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod")"
-          reviewers="$(jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' <<<"$env_json")"
-          custom="$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<<"$env_json")"
-          branches=""
-          if [ "$custom" = true ]; then
-            branches="$(gh api "repos/$GITHUB_REPOSITORY/environments/prod/deployment-branch-policies" \
-              --jq '[.branch_policies[].name] | sort | join(",")')"
-          fi
-          if [ "$reviewers" -lt 1 ] || [ "$branches" != main ]; then
-            echo "::error::The prod environment must require a reviewer and allow only the main branch (Settings > Environments > prod)."
-            exit 1
-          fi
-          echo "prod: approval required, main only."
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Refuse to run unless prod requires approval and allows only main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prod-guard.sh
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -317,3 +303,4 @@ jobs:
           TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
           TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
           TF_VAR_spoke_role_name: hp-deploy
+

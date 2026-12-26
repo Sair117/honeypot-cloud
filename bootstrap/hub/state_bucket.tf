@@ -16,8 +16,13 @@ resource "aws_s3_bucket" "tfstate" {
   #checkov:skip=CKV2_AWS_62:Nothing needs to react to state writes
 
   # Losing state means Terraform forgets everything it built.
+  # Teardown, 2026-12-26: removed last, from a laptop, after every other stack
+  # is destroyed and this stack's state is back on the laptop
+  # (docs/runbooks/teardown.md). Destroy empties it, every version included.
+  force_destroy = true
+
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 

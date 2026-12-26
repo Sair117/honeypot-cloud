@@ -24,8 +24,12 @@ resource "aws_s3_bucket" "raw" {
 
   # Raw logs are the project's data: they can't be re-collected.
   # (conventions.md: prevent_destroy on raw logs. Teardown removes it on purpose.)
+  # Teardown, 2026-12-26: the logs are exported, so the guard is off and
+  # destroy empties the bucket, every version included (docs/runbooks/teardown.md).
+  force_destroy = true
+
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 

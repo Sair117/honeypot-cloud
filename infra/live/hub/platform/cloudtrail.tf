@@ -30,8 +30,12 @@ resource "aws_s3_bucket" "cloudtrail" {
   # The audit record can't be re-collected.
   # (conventions.md: prevent_destroy on data we can't recreate. Teardown
   # removes it on purpose.)
+  # Teardown, 2026-12-26: the guard is off and destroy empties the bucket,
+  # every version included (docs/runbooks/teardown.md).
+  force_destroy = true
+
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 

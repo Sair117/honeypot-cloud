@@ -1,0 +1,94 @@
+# Teardown: destroys every Terraform stack under infra/live, then the /hp/
+# parameters Terraform never managed, then counts what's left in each account.
+# The whole sequence, with the laptop steps after it: docs/runbooks/teardown.md.
+#
+# Started only by hand (Actions > teardown > Run workflow, on main), and the
+# job waits in the `prod` environment until a reviewer approves, like a deploy.
+# No inputs: Checkov (CKV_GHA_7) wants manual runs without parameters, so
+# choosing this workflow and approving it is the confirmation.
+#
+# Runs as gha-apply (spokes through hp-deploy). This repo is public, so its
+# logs are too: the scripts print resource names and counts, never values.
+
+name: teardown
+
+on:
+  workflow_dispatch:
+
+# Nothing by default; the job asks for only what it needs.
+permissions: {}
+
+defaults:
+  run:
+    # Fail on any error, including inside pipes.
+    shell: bash
+
+env:
+  TF_VERSION: "1.15.9"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  destroy:
+    name: destroy (teardown)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    # The job waits here until a reviewer approves.
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write # the OIDC token AWS checks
+      actions: read # lets the guard read the environment's rules
+    # Shares the deploy's group: never at the same time as an apply.
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refuse to run unless prod requires approval and allows only main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prod-guard.sh
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Log in to AWS as gha-apply
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.HUB_ACCOUNT_ID }}:role/gha-apply
+          role-session-name: gha-destroy-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      # The sensor and k3s stacks declare var.image_tags, so destroy needs it too.
+      - name: Compute image tags
+        run: echo "TF_VAR_image_tags=$(bash .github/scripts/images.sh tags)" >> "$GITHUB_ENV"
+
+      - name: Destroy every stack, in teardown order
+        run: bash .github/scripts/terraform-stacks.sh destroy
+        env:
+          TF_VAR_hub_account_id: ${{ secrets.HUB_ACCOUNT_ID }}
+          TF_VAR_spoke_b_account_id: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          TF_VAR_spoke_c_account_id: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+          TF_VAR_spoke_role_name: hp-deploy
+
+      # Only after every stack is gone: a sensor that still ran would need them.
+      - name: Delete the /hp/ parameters Terraform never managed
+        run: bash .github/scripts/teardown-leftovers.sh params
+        env:
+          SPOKE_B_ACCOUNT_ID: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          SPOKE_C_ACCOUNT_ID: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
+
+      - name: Count what's left in each account
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/teardown-leftovers.sh inventory
+        env:
+          SPOKE_B_ACCOUNT_ID: ${{ secrets.SPOKE_B_ACCOUNT_ID }}
+          SPOKE_C_ACCOUNT_ID: ${{ secrets.SPOKE_C_ACCOUNT_ID }}
